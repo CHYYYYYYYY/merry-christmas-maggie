@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { MaggieMusicBox } from './audio.js?v=20261211b';
+import { MaggieMusicBox } from './audio.js?v=20261211c';
 import { SHELDON_PARTICLES } from './sheldon_particles.js';
 import { HELLO_KITTY_PARTICLES } from './hello_kitty_particles.js';
 
@@ -763,6 +763,7 @@ const treeUniforms = {
   uHeartMorph: { value: 0 },
   uTreeGather: { value: 0 },
   uFaceCamY: { value: 0 },
+  uBeat: { value: 0 },
   uBazinga: { value: 99.0 }
 };
 
@@ -792,6 +793,7 @@ worldGroup.add(
         uniform float uHeartMorph;
         uniform float uTreeGather;
         uniform float uFaceCamY;
+        uniform float uBeat;
         uniform float uBazinga;
 
         varying vec3 vColor;
@@ -811,16 +813,16 @@ worldGroup.add(
           vec3 bangTint = mix(vec3(0.99, 0.85, 0.56), vec3(0.64, 0.90, 1.0), fract(aPhase * 3.1));
 
           if (uBangExpand <= 0.0005) {
-            // ACT 1: 178,000 Stardust Particles Spiraling Inward into the White-Hot Singularity!
+            // ACT 1: 178,000 Stardust Particles Spiraling Inward into the White-Hot Singularity (pulsing to the guitar!)
             float imp = clamp(uImplode, 0.0, 1.0);
-            float pull = 1.0 - pow(imp, 1.75);
-            vec3 pIn = rotY(aBangPos * (pull * 1.24), imp * 4.8 + aPhase * 0.35);
-            vColor = mix(bangTint, vec3(1.0, 0.97, 0.88), imp * imp);
-            vAlpha = smoothstep(0.0, 0.22, imp) * (0.14 + 0.44 * imp * imp);
+            float pull = 1.0 - pow(imp, 1.65);
+            vec3 pIn = rotY(aBangPos * (pull * 1.24 * (1.0 + uBeat * 0.06)), imp * 5.2 + aPhase * 0.35);
+            vColor = mix(bangTint, vec3(1.0, 0.97, 0.88), imp * imp) * (1.0 + uBeat * 0.25);
+            vAlpha = smoothstep(0.0, 0.16, imp) * (0.16 + 0.48 * imp * imp);
             vec4 mvIn = modelViewMatrix * vec4(pIn, 1.0);
             gl_Position = projectionMatrix * mvIn;
-            float ptIn = (aSize * (0.55 + 0.45 * imp) * 48.0 * uPR) / max(-mvIn.z, 1.0);
-            gl_PointSize = imp > 0.005 ? clamp(ptIn, 1.0, 7.8) : 0.0;
+            float ptIn = (aSize * (0.55 + 0.45 * imp + uBeat * 0.28) * 48.0 * uPR) / max(-mvIn.z, 1.0);
+            gl_PointSize = imp > 0.005 ? clamp(ptIn, 1.0, 8.2) : 0.0;
             return;
           }
 
@@ -837,16 +839,17 @@ worldGroup.add(
           galaxy = rotX(galaxy, 0.44);
           vec3 nebulaPos = mix(bangCloud, galaxy, sw);
 
-          // ACT 3: Iconic TBBT 3D Stardust Bohr Atom (facing straight toward the viewer!)
+          // ACT 3: Iconic TBBT 3D Stardust Bohr Atom (facing straight toward the viewer, pulsing to every drumbeat!)
           float am = clamp(uAtomMorph, 0.0, 1.0);
           float amEase = am * am * (3.0 - 2.0 * am);
-          vec3 atomSpin = rotY(aAtomPos, uFaceCamY + sin(uTime * 0.9) * 0.28);
+          float atomBreath = 1.0 + uBeat * 0.065;
+          vec3 atomSpin = rotY(vec3(aAtomPos.x * atomBreath, 0.8 + (aAtomPos.y - 0.8) * atomBreath, aAtomPos.z * atomBreath), uFaceCamY + sin(uTime * 0.9) * 0.28);
           vec3 atomPos = mix(nebulaPos, atomSpin, amEase);
 
-          // ACT 4: Sculptural 3D Champagne & Rose-Gold Stardust Heart (dead-center front-facing for Maggie!)
+          // ACT 4: Sculptural 3D Champagne & Rose-Gold Stardust Heart (dead-center front-facing, beating to the real music!)
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
-          float beat = 1.0 + 0.052 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
+          float beat = 1.0 + 0.045 * pow(max(0.0, sin(uTime * 3.8)), 4.0) + uBeat * 0.085;
           vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
@@ -856,6 +859,7 @@ worldGroup.add(
 
           vec3 pos = mix(cosmicPos, position, gEase);
           pos = rotY(pos, sin(gEase * 3.14159265) * (3.7 + fract(aPhase) * 1.8));
+          pos.xz *= (1.0 + uBeat * 0.022 * (1.0 - gEase * 0.45));
 
           pos.x += sin(uTime * 0.8 + aPhase + pos.y * 0.25) * 0.026 * gEase;
           pos.z += cos(uTime * 0.7 + aPhase) * 0.026 * gEase;
@@ -870,15 +874,15 @@ worldGroup.add(
           vec3 preTreeCol = mix(bangTint, atomTint, amEase);
           preTreeCol = mix(preTreeCol, heartTint, hmEase);
           vec3 col = mix(preTreeCol, aColor, smoothstep(0.18, 0.92, gEase));
-          col = mix(col, vec3(0.99, 0.90, 0.66), bazWave * 0.72);
+          col = mix(col, vec3(0.99, 0.90, 0.66), bazWave * 0.72 + uBeat * 0.14);
 
-          vColor = col;
+          vColor = col * (1.0 + uBeat * 0.18);
           vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.34 + 0.14 * max(amEase, hmEase) + 0.36 * gEase);
 
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mv;
-          float pt = (aSize * (0.68 + 0.30 * gEase + bazWave * 0.35) * 52.0 * uPR) / max(-mv.z, 1.0);
-          gl_PointSize = clamp(pt, 1.0, 10.5);
+          float pt = (aSize * (0.68 + 0.30 * gEase + bazWave * 0.35 + uBeat * 0.22) * 52.0 * uPR) / max(-mv.z, 1.0);
+          gl_PointSize = clamp(pt, 1.0, 11.2);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -984,6 +988,7 @@ worldGroup.add(
         uniform float uHeartMorph;
         uniform float uTreeGather;
         uniform float uFaceCamY;
+        uniform float uBeat;
         uniform float uBazinga;
 
         varying vec3 vColor;
@@ -1025,12 +1030,13 @@ worldGroup.add(
 
           float am = clamp(uAtomMorph, 0.0, 1.0);
           float amEase = am * am * (3.0 - 2.0 * am);
-          vec3 atomSpin = rotY(aAtomPos, uFaceCamY + sin(uTime * 0.9) * 0.28);
+          float atomBreath = 1.0 + uBeat * 0.065;
+          vec3 atomSpin = rotY(vec3(aAtomPos.x * atomBreath, 0.8 + (aAtomPos.y - 0.8) * atomBreath, aAtomPos.z * atomBreath), uFaceCamY + sin(uTime * 0.9) * 0.28);
           vec3 atomPos = mix(nebulaPos, atomSpin, amEase);
 
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
-          float beat = 1.0 + 0.052 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
+          float beat = 1.0 + 0.045 * pow(max(0.0, sin(uTime * 3.8)), 4.0) + uBeat * 0.085;
           vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
@@ -1039,19 +1045,20 @@ worldGroup.add(
 
           vec3 pos = mix(cosmicPos, position, gEase);
           pos = rotY(pos, sin(gEase * 3.14159265) * 3.8);
+          pos.xz *= (1.0 + uBeat * 0.025 * (1.0 - gEase * 0.45));
 
           float tw = 0.42 + 0.58 * sin(uTime * (1.8 + fract(aPhase) * 3.2) + aPhase * 6.2831);
           float bazY = -12.0 + uBazinga * 22.0;
           float baz = exp(-pow((pos.y - bazY) * 0.5, 2.0)) * (1.0 - smoothstep(1.1, 1.8, uBazinga));
 
           vec3 col = mix(aColor, vec3(1.0, 0.80, 0.86), hmEase * 0.55);
-          vColor = col * (0.96 * tw + baz * 1.8);
-          vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.30 + 0.46 * tw);
+          vColor = col * (0.96 * tw + baz * 1.8 + uBeat * 0.48);
+          vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.30 + 0.46 * tw + uBeat * 0.22);
 
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mv;
-          float pt = (aSize * (0.74 + baz * 0.7) * 45.0 * uPR) / max(-mv.z, 1.0);
-          gl_PointSize = clamp(pt, 1.0, 14.0);
+          float pt = (aSize * (0.74 + baz * 0.7 + uBeat * 0.35) * 45.0 * uPR) / max(-mv.z, 1.0);
+          gl_PointSize = clamp(pt, 1.0, 15.5);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -2532,6 +2539,10 @@ function animate() {
   treeUniforms.uBazinga.value = state.bazingaPulse;
   dnaUniforms.uBazinga.value = state.bazingaPulse;
 
+  // Live Web Audio Beat Energy -> real-time particle sparkle & breathing synced to every drum hit!
+  const rawBeat = state.animActive ? musicBox.getBeatEnergy() : 0.0;
+  treeUniforms.uBeat.value += (rawBeat - treeUniforms.uBeat.value) * Math.min(1, dt * 14.0);
+
   let crownReveal = state.started ? 1.0 : 0.0;
   let fishAlpha = state.started ? 1.0 : 0.0;
   let leoAlpha = state.started ? 1.0 : 0.0;
@@ -2540,31 +2551,48 @@ function animate() {
   let kittyReveal = state.started ? 1.0 : 0.0;
 
   if (state.animActive) {
-    state.animTime += dt;
+    // Lock animation clock directly to the real AudioContext song timer so visuals NEVER drift off-beat!
+    const audioElapsed = musicBox.getAnthemElapsed();
+    if (audioElapsed !== null && audioElapsed < 43.4) {
+      state.animTime = audioElapsed;
+    } else {
+      state.animTime += dt;
+    }
     const g = state.animTime;
 
-    // 8-Act Grand Symphony (~26s): Implosion -> Big Bang -> Spiral Galaxy -> Giant 3D Bohr Atom -> 3D Stardust Heart -> 213K-Particle Tree -> DNA & Gifts -> Grand Finale
-    if (g > 0.25 && g < 2.85) {
+    // FRAME-ACCURATE MUSIC-VIDEO SYNC TO BARENAKED LADIES "THE BIG BANG THEORY THEME" (0.0s -> 44.2s):
+    // 0.84s "Our whole universe was in a hot dense state"
+    // 3.55s "Then nearly fourteen billion years ago expansion started. Wait..."
+    // 6.50s FULL ROCK BAND DROP -> BIG BANG EXPLOSION!
+    // 11.55s "We built a wall... Math, science, history..." -> GIANT 3D BOHR ATOM!
+    // 15.80s -> 18.15s "That all started with the BIG BANG!!" -> 3D HEART + SHOCKWAVE BURST!
+    // 19.20s Verse 2 Drop -> 213K 20-TIER CHRISTMAS TREE SPIRALING UP + DNA + GIFTS + KITTY + LEO!
+    // 36.75s "Set in motion by the same BIG BANG!!" -> 3D STAR TOPPER IGNITION + SILKY FAST-SPIN FLY-AROUND!
+    // 42.30s "It all started with the big BANG!!" -> PANORAMA LANDING + FINAL GOLDEN QUANTUM PULSE!
+    // 43.00s Clean musical breath -> Smooth crossfade into peaceful "Soft Kitty × Silent Night" music box!
+    if (g > 0.55 && g < 3.45) {
       setPrologueText('“Our whole universe was in a hot, dense state…”');
-    } else if (g >= 3.2 && g < 6.4) {
-      setPrologueText('“…then nearly fourteen billion years ago, expansion started…”');
-    } else if (g >= 6.75 && g < 9.5) {
-      setPrologueText('“…atoms awakened, and stardust began to sing…”');
-    } else if (g >= 9.85 && g < 12.85) {
+    } else if (g >= 3.55 && g < 6.42) {
+      setPrologueText('“…then nearly fourteen billion years ago, expansion started. Wait…”');
+    } else if (g >= 6.85 && g < 11.25) {
+      setPrologueText('“…and starlight erupted into a swirling galaxy…”');
+    } else if (g >= 11.65 && g < 15.60) {
+      setPrologueText('“…atoms awakened, unraveling the mystery of space and time…”');
+    } else if (g >= 15.85 && g < 19.00) {
       setPrologueText('“…and across the multiverse, one heart found its constant…”');
-    } else if (g >= 13.2 && g < 16.5) {
+    } else if (g >= 19.45 && g < 25.20) {
       setPrologueText('“…spiraling upward into winter pine and candlelight…”');
-    } else if (g >= 16.85 && g < 20.5) {
+    } else if (g >= 25.60 && g < 33.40) {
       setPrologueText('“…woven with golden stardust, warmth, and a touch of 4A magic…”');
-    } else if (g >= 20.85 && g < 26.8) {
+    } else if (g >= 35.00 && g < 42.65) {
       setPrologueText('“…to build a universe of light, just for Maggie.”');
     } else {
       setPrologueText('');
     }
 
-    if (g < 3.0) {
-      // ACT 1: 178,000 Cosmic Stardust Particles Collapsing Inward into the White-Hot Singularity!
-      const p = g / 3.0;
+    if (g < 6.50) {
+      // ACT 1 (0.0s - 6.50s): Acoustic Intro -> 178,000 Stardust Particles Collapsing into Singularity -> Freeze/Inhale on "Wait..." (6.15s - 6.50s)!
+      const p = g / 6.50;
       treeUniforms.uImplode.value = p;
       treeUniforms.uBangExpand.value = 0;
       treeUniforms.uNebulaSwirl.value = 0;
@@ -2573,9 +2601,9 @@ function animate() {
       treeUniforms.uTreeGather.value = 0;
       dnaUniforms.uDnaDraw.value = 0;
 
-      singularityStar.material.opacity = Math.min(1, p * 2.0);
-      const inhale = g > 2.55 ? (1.0 - ((g - 2.55) / 0.45) * 0.64) : 1.0;
-      const s = (2.1 + Math.sin(g * 6.5) * 0.42 + p * p * 5.8) * inhale;
+      singularityStar.material.opacity = Math.min(1, p * 2.2);
+      const inhale = g > 6.08 ? (1.0 - ((g - 6.08) / 0.42) * 0.72) : 1.0;
+      const s = (2.1 + Math.sin(g * 6.5) * 0.45 + p * p * 6.2 + treeUniforms.uBeat.value * 1.4) * inhale;
       singularityStar.scale.set(s, s, 1);
 
       crownReveal = 0;
@@ -2587,173 +2615,174 @@ function animate() {
     } else {
       treeUniforms.uImplode.value = 1.0;
 
-      // ACT 2: Triple-Shockwave Big Bang -> Swirling Multi-Arm Spiral Galaxy Nebula (3.0s - 6.8s)
+      // ACT 2 (6.50s - 11.6s): EXACT FULL-BAND DROP ("The Earth began to cool!") -> Triple-Shockwave Big Bang + Spiral Galaxy!
       if (!state.bigBangSoundPlayed) {
         state.bigBangSoundPlayed = true;
-        musicBox.playBigBangSwell();
-        spawnKnockRipple(new THREE.Vector3(0, 0, 0), 22.0, 640, false);
-        spawnKnockRipple(new THREE.Vector3(0, 0, 0), 18.0, 440, true);
-        setTimeout(() => spawnKnockRipple(new THREE.Vector3(0, 0, 0), 15.0, 340, false), 260);
+        spawnKnockRipple(new THREE.Vector3(0, 0, 0), 23.0, 660, false);
+        spawnKnockRipple(new THREE.Vector3(0, 0, 0), 19.0, 460, true);
+        setTimeout(() => spawnKnockRipple(new THREE.Vector3(0, 0, 0), 15.5, 340, false), 260);
       }
 
-      const bangP = THREE.MathUtils.clamp((g - 3.0) / 1.85, 0, 1);
+      const bangP = THREE.MathUtils.clamp((g - 6.50) / 1.75, 0, 1);
       treeUniforms.uBangExpand.value = bangP;
 
-      const swirlIn = THREE.MathUtils.smoothstep(g, 3.85, 5.55);
-      const swirlOut = 1.0 - THREE.MathUtils.smoothstep(g, 6.45, 8.2);
+      const swirlIn = THREE.MathUtils.smoothstep(g, 7.25, 8.95);
+      const swirlOut = 1.0 - THREE.MathUtils.smoothstep(g, 11.15, 12.60);
       treeUniforms.uNebulaSwirl.value = swirlIn * swirlOut;
 
-      if (g >= 4.55 && !state.nebulaMeteorPlayed) {
+      if (g >= 8.55 && !state.nebulaMeteorPlayed) {
         state.nebulaMeteorPlayed = true;
         launchLeonidMeteor(true);
         setTimeout(() => launchLeonidMeteor(false), 320);
-        setTimeout(() => launchLeonidMeteor(true), 780);
+        setTimeout(() => launchLeonidMeteor(true), 760);
       }
 
-      const flashFade = Math.max(0, 1.0 - (g - 3.0) / 1.25);
+      const flashFade = Math.max(0, 1.0 - (g - 6.50) / 1.15);
       singularityStar.material.opacity = flashFade;
-      const fs = 7.4 + (1.0 - flashFade) * 22.0;
+      const fs = 7.6 + (1.0 - flashFade) * 23.0;
       singularityStar.scale.set(fs, fs, 1);
 
-      // ACT 3: Iconic TBBT 178,000-Particle Giant 3D Bohr Atom (6.4s - 9.8s)
-      const atomIn = THREE.MathUtils.smoothstep(g, 6.25, 7.65);
-      const atomOut = 1.0 - THREE.MathUtils.smoothstep(g, 9.45, 11.1);
+      // ACT 3 (11.55s - 15.8s): "We built the pyramids / Math, science, history..." -> Giant 3D Bohr Atom!
+      const atomIn = THREE.MathUtils.smoothstep(g, 11.20, 12.60);
+      const atomOut = 1.0 - THREE.MathUtils.smoothstep(g, 15.35, 16.65);
       treeUniforms.uAtomMorph.value = atomIn * atomOut;
 
-      if (g >= 7.55 && !state.atomPulsePlayed) {
+      if (g >= 13.00 && !state.atomPulsePlayed) {
         state.atomPulsePlayed = true;
-        spawnKnockRipple(new THREE.Vector3(0, 0.8, 0), 14.5, 440, true);
-        musicBox.playBazingaChime();
+        spawnKnockRipple(new THREE.Vector3(0, 0.8, 0), 15.0, 460, true);
       }
 
-      // ACT 4: Sculptural 178,000-Particle 3D Stardust Heart beating gently for Maggie! (9.4s - 13.0s)
-      const heartIn = THREE.MathUtils.smoothstep(g, 9.35, 10.75);
-      const heartOut = 1.0 - THREE.MathUtils.smoothstep(g, 12.65, 14.8);
+      // ACT 4 (15.75s - 19.20s): "That all started with the BIG BANG!!" -> Front-Facing 3D Heart + Shockwave right on 18.15s "BANG!"
+      const heartIn = THREE.MathUtils.smoothstep(g, 15.40, 16.70);
+      const heartOut = 1.0 - THREE.MathUtils.smoothstep(g, 18.95, 20.80);
       treeUniforms.uHeartMorph.value = heartIn * heartOut;
 
-      if (g >= 10.9 && !state.heartPulsePlayed) {
+      if (g >= 18.15 && !state.heartPulsePlayed) {
         state.heartPulsePlayed = true;
-        spawnKnockRipple(new THREE.Vector3(0, 1.4, 0), 15.0, 440, true);
+        spawnKnockRipple(new THREE.Vector3(0, 1.5, 0), 17.5, 520, true);
+        spawnKnockRipple(new THREE.Vector3(0, 1.5, 0), 16.0, 420, false);
         launchLeonidMeteor(true);
-        setTimeout(() => launchLeonidMeteor(false), 420);
+        setTimeout(() => launchLeonidMeteor(false), 260);
+        setTimeout(() => launchLeonidMeteor(true), 580);
       }
 
-      // ACT 5: Heart Uncoiling Upward -> 20-Tier 213,000-Particle Alpine Christmas Tree (12.6s - 19.0s)
-      const gatherP = THREE.MathUtils.clamp((g - 12.6) / 6.4, 0, 1);
+      // ACT 5 (19.20s - 29.8s): Verse 2 Drum Drop -> 3D Heart Uncoils into 20-Tier 213,000-Particle Alpine Christmas Tree!
+      const gatherP = THREE.MathUtils.clamp((g - 19.20) / 10.6, 0, 1);
       treeUniforms.uTreeGather.value = gatherP;
 
-      baseDustMat.opacity = THREE.MathUtils.clamp((g - 13.0) / 2.8, 0, 1) * 0.48;
-      auraReveal = THREE.MathUtils.clamp((g - 14.6) / 3.6, 0, 1);
+      baseDustMat.opacity = THREE.MathUtils.clamp((g - 19.6) / 3.4, 0, 1) * 0.48;
+      auraReveal = THREE.MathUtils.clamp((g - 22.8) / 4.2, 0, 1);
 
-      if (g >= 13.8 && !state.midRipplePlayed) {
+      if (g >= 20.8 && !state.midRipplePlayed) {
         state.midRipplePlayed = true;
         spawnKnockRipple(new THREE.Vector3(0, TREE_BASE_Y - 0.25, 0), 16.0, 500, false);
       }
-      if (g >= 15.2 && !state.midRipple2Played) {
+      if (g >= 23.2 && !state.midRipple2Played) {
         state.midRipple2Played = true;
         spawnKnockRipple(new THREE.Vector3(0, -5.0, 0), 13.5, 380, false);
       }
-      if (g >= 16.6 && !state.midRipple3Played) {
+      if (g >= 25.6 && !state.midRipple3Played) {
         state.midRipple3Played = true;
         spawnKnockRipple(new THREE.Vector3(0, 0.2, 0), 11.0, 320, false);
       }
-      if (g >= 18.0 && !state.midRipple4Played) {
+      if (g >= 28.0 && !state.midRipple4Played) {
         state.midRipple4Played = true;
         spawnKnockRipple(new THREE.Vector3(0, 5.4, 0), 8.2, 260, false);
       }
 
-      // ACT 6: Blazing Comet-Tip 20,032-Particle DNA Double-Helix Climb + Gifts & Hello Kitty Blossom (16.2s - 21.2s)
-      const dnaP = THREE.MathUtils.clamp((g - 16.2) / 5.0, 0, 1);
+      // ACT 6 (24.8s - 36.4s): 20,032-Particle DNA Double-Helix Climb + 12 Gifts + Hello Kitty + Leo Sky Awakening!
+      const dnaP = THREE.MathUtils.clamp((g - 24.8) / 11.4, 0, 1);
       const dnaEase = dnaP < 0.5 ? 2 * dnaP * dnaP : 1 - Math.pow(-2 * dnaP + 2, 2) / 2;
       dnaUniforms.uDnaDraw.value = dnaEase * 1.15;
 
-      giftsReveal = THREE.MathUtils.clamp((g - 17.4) / 2.5, 0, 1);
-      kittyReveal = THREE.MathUtils.clamp((g - 18.6) / 2.3, 0, 1);
+      giftsReveal = THREE.MathUtils.clamp((g - 27.4) / 3.8, 0, 1);
+      kittyReveal = THREE.MathUtils.clamp((g - 30.4) / 3.2, 0, 1);
 
-      if (g >= 19.0 && !state.kittyRipplePlayed) {
+      if (g >= 31.2 && !state.kittyRipplePlayed) {
         state.kittyRipplePlayed = true;
         const kw = new THREE.Vector3();
         kittyGroup.getWorldPosition(kw);
-        spawnKnockRipple(kw.clone().add(new THREE.Vector3(0, 0.8, 0)), 4.0, 180, false);
+        spawnKnockRipple(kw.clone().add(new THREE.Vector3(0, 0.8, 0)), 4.2, 180, false);
       }
 
-      // ACT 7: Leo Sky Awakening + 3D Particle Star Topper Ignition + 9-Meteor Leonid Salute + Twin Starlight Fish (20.4s - 24.4s)
-      leoAlpha = THREE.MathUtils.clamp((g - 20.4) / 1.9, 0, 1);
-      const cP = THREE.MathUtils.clamp((g - 21.15) / 1.6, 0, 1);
-      crownReveal = 1.0 - Math.pow(1.0 - cP, 3.0);
-      fishAlpha = THREE.MathUtils.clamp((g - 21.4) / 1.9, 0, 1);
+      leoAlpha = THREE.MathUtils.clamp((g - 33.8) / 2.6, 0, 1);
 
-      if (g >= 21.2 && !state.crownFlashPlayed) {
+      // ACT 7 (36.75s - 42.30s): "Set in motion by the same BIG BANG!!" -> 3D STAR TOPPER IGNITION + SILKY ONE-TAKE FLY-AROUND!
+      const cP = THREE.MathUtils.clamp((g - 36.70) / 1.45, 0, 1);
+      crownReveal = 1.0 - Math.pow(1.0 - cP, 3.0);
+      fishAlpha = THREE.MathUtils.clamp((g - 36.85) / 1.8, 0, 1);
+
+      if (g >= 36.75 && !state.crownFlashPlayed) {
         state.crownFlashPlayed = true;
         state.bazingaPulse = 0.0;
         state.crownBoost = 1.0;
         state.fishBoost = 0.95;
-        musicBox.playBazingaChime();
-        spawnKnockRipple(new THREE.Vector3(0, APEX_Y, 0), 9.0, 320, true);
-        spawnKnockRipple(new THREE.Vector3(0, APEX_Y, 0), 9.8, 320, false);
+        spawnKnockRipple(new THREE.Vector3(0, APEX_Y, 0), 9.4, 340, true);
+        spawnKnockRipple(new THREE.Vector3(0, APEX_Y, 0), 10.2, 340, false);
         launchShootingStar();
         setTimeout(() => launchLeonidMeteor(true), 680);
-        setTimeout(() => launchLeonidMeteor(false), 980);
-        setTimeout(() => launchLeonidMeteor(true), 1350);
-        setTimeout(() => launchLeonidMeteor(false), 1680);
-        setTimeout(() => launchLeonidMeteor(true), 2050);
-        setTimeout(() => launchLeonidMeteor(false), 2400);
+        setTimeout(() => launchLeonidMeteor(false), 1020);
+        setTimeout(() => launchLeonidMeteor(true), 1450);
+        setTimeout(() => launchLeonidMeteor(false), 1820);
+        setTimeout(() => launchLeonidMeteor(true), 2250);
+        setTimeout(() => launchLeonidMeteor(false), 2650);
       }
 
-      if (g >= 24.4 && !state.echoPulsePlayed) {
+      // FINAL "IT ALL STARTED WITH THE BIG BANG!!" HIT AT 42.30s -> GRAND QUANTUM PULSE + PANORAMA LOCK!
+      if (g >= 42.25 && !state.echoPulsePlayed) {
         state.echoPulsePlayed = true;
         state.bazingaPulse = 0.0;
-        spawnKnockRipple(new THREE.Vector3(0, TREE_BASE_Y - 0.25, 0), 17.5, 560, false);
-        launchLeonidMeteor(true);
-        setTimeout(() => launchLeonidMeteor(false), 380);
+        state.crownBoost = 1.0;
+        spawnKnockRipple(new THREE.Vector3(0, TREE_BASE_Y - 0.25, 0), 18.5, 620, false);
+        spawnKnockRipple(new THREE.Vector3(0, APEX_Y, 0), 9.2, 300, true);
+        launchShootingStar();
       }
 
-      // ACT 8: Grand Panorama Reveal + Crossfade from Rock Opening Anthem to Peaceful "Soft Kitty × Silent Night" Music Box!
-      if (g >= 28.2 && !state.hudShown) {
+      // ACT 8 (43.0s - 44.4s): Clean musical breath after "BANG!!" -> Smooth crossfade into peaceful "Soft Kitty × Silent Night" Music Box!
+      if (g >= 42.85 && !state.hudShown) {
         state.hudShown = true;
         heroHeader.classList.remove('hud-hidden');
         miniDock.classList.remove('hud-hidden');
       }
-      if (g >= 29.1 && !state.musicBoxSwitched) {
+      if (g >= 43.05 && !state.musicBoxSwitched) {
         state.musicBoxSwitched = true;
         musicBox.start();
         btnMusic.classList.add('active');
         musicLabel.textContent = 'SOFT KITTY · ON';
       }
-      if (g >= 29.8) {
+      if (g >= 44.3) {
         state.animActive = false;
       }
     }
 
-    // Temporarily widen polar angle during showcase so low upward swoop is never clamped
     controls.maxPolarAngle = Math.PI * 0.66;
 
     if (!state.userInteracted) {
-      if (g < 21.6) {
-        const camP = THREE.MathUtils.clamp((g - 2.6) / 18.6, 0, 1);
+      if (g < 36.75) {
+        const camP = THREE.MathUtils.clamp((g - 6.2) / 30.2, 0, 1);
         const camEase = camP < 0.5 ? 2 * camP * camP : 1 - Math.pow(-2 * camP + 2, 2) / 2;
-        const arcAngle = Math.sin(camEase * Math.PI) * (layout.isPortrait ? 0.38 : 0.62);
-        const dist = THREE.MathUtils.lerp(layout.startZ, layout.heroZ, Math.pow(camEase, 0.76));
+        const arcAngle = Math.sin(camEase * Math.PI) * (layout.isPortrait ? 0.36 : 0.56);
+        const dist = THREE.MathUtils.lerp(layout.startZ, layout.heroZ, Math.pow(camEase, 0.72));
         const desiredCam = new THREE.Vector3(
           Math.sin(arcAngle) * dist * 0.45,
-          THREE.MathUtils.lerp(0.3, layout.heroY, camEase) + Math.sin(camEase * Math.PI) * 3.4,
+          THREE.MathUtils.lerp(0.3, layout.heroY, camEase) + Math.sin(camEase * Math.PI) * 3.2,
           Math.cos(arcAngle * 0.48) * dist
         );
         camera.position.lerp(desiredCam, Math.min(1, dt * 1.8));
         controls.target.lerp(new THREE.Vector3(0, THREE.MathUtils.lerp(0.0, layout.targetY, camEase), 0), Math.min(1, dt * 2.0));
       } else {
-        // ONE-TAKE SILKY DRONE FLY-AROUND (21.6s - 29.4s): Zero hard cuts! One continuous Catmull-Rom 3D spline!
+        // ONE-TAKE SILKY DRONE FLY-AROUND (36.75s -> 42.30s): Launches right on "same BIG BANG!" and lands dead-center right on final "BIG BANG!!"
         if (!state.showcaseCamCurve) {
           const d = layout.heroZ;
           const m = layout.isPortrait ? 1.08 : 1.0;
           state.showcaseCamCurve = new THREE.CatmullRomCurve3(
             [
-              camera.position.clone(),                                         // Exact current pos (zero jump!)
-              new THREE.Vector3( d * 0.56 * m, -3.4,  d * 0.56 * m),           // Swoop smoothly low & close right-front
-              new THREE.Vector3(-d * 0.70 * m,  5.6,  d * 0.42 * m),           // Sweep around left flank ascending
-              new THREE.Vector3(-d * 0.42 * m, 20.8,  d * 0.64 * m),           // Soar smoothly to high bird's-eye crown view
-              new THREE.Vector3( d * 0.44 * m,  7.6,  d * 0.90 * m),           // Descend gracefully along wide right arc
-              new THREE.Vector3( 0, layout.heroY, layout.heroZ)                // Settle dead-center into hero panorama!
+              camera.position.clone(),
+              new THREE.Vector3( d * 0.56 * m, -3.4,  d * 0.56 * m),
+              new THREE.Vector3(-d * 0.70 * m,  5.6,  d * 0.42 * m),
+              new THREE.Vector3(-d * 0.42 * m, 20.8,  d * 0.64 * m),
+              new THREE.Vector3( d * 0.44 * m,  7.6,  d * 0.90 * m),
+              new THREE.Vector3( 0, layout.heroY, layout.heroZ)
             ],
             false,
             'centripetal'
@@ -2772,12 +2801,12 @@ function animate() {
           );
         }
 
-        const p = THREE.MathUtils.clamp((g - 21.6) / 7.8, 0, 1);
+        const p = THREE.MathUtils.clamp((g - 36.75) / 5.75, 0, 1);
         const u = p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
         const desiredCam = state.showcaseCamCurve.getPoint(u);
         const desiredTarget = state.showcaseTargetCurve.getPoint(u);
-        camera.position.lerp(desiredCam, Math.min(1, dt * 4.2));
-        controls.target.lerp(desiredTarget, Math.min(1, dt * 4.5));
+        camera.position.lerp(desiredCam, Math.min(1, dt * 4.8));
+        controls.target.lerp(desiredTarget, Math.min(1, dt * 5.0));
       }
     }
   } else if (!state.started) {
@@ -2792,18 +2821,20 @@ function animate() {
 
   auraUniforms.uReveal.value = auraReveal;
 
-  // Silky Dynamic Rotation: smooth bell-curve fast spin (21.6s-29.0s) synced to the one-take fly-around!
+  // Dynamic Rotation synced to the music: lively on rock drop -> fast spin during 36.75s-42.6s fly-around -> serene regal spin!
   let rotSpeed = 0.095;
   if (state.animActive) {
     const g = state.animTime;
-    if (g >= 21.6 && g < 29.2) {
-      const sp = (g - 21.6) / 7.6;
-      const bell = Math.pow(Math.sin(sp * Math.PI), 1.45);
-      rotSpeed = 0.095 + 1.18 * bell;
-    } else if (g > 3.6 && g < 13.5) {
-      rotSpeed = 0.24;
+    if (g >= 36.75 && g < 43.0) {
+      const sp = (g - 36.75) / 6.25;
+      const bell = Math.pow(Math.sin(sp * Math.PI), 1.4);
+      rotSpeed = 0.095 + 1.32 * bell;
+    } else if (g >= 6.5 && g < 19.2) {
+      rotSpeed = 0.26 + treeUniforms.uBeat.value * 0.14;
+    } else if (g >= 19.2) {
+      rotSpeed = 0.16 + treeUniforms.uBeat.value * 0.08;
     } else {
-      rotSpeed = 0.14;
+      rotSpeed = 0.12;
     }
   }
   worldGroup.rotation.y += dt * rotSpeed;

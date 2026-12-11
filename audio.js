@@ -8,6 +8,9 @@ export class MaggieMusicBox {
     this.ctx = null;
     this.masterGain = null;
     this.anthemGain = null;
+    this.analyser = null;
+    this.freqData = null;
+    this.anthemStartCtxTime = null;
     this.noiseBuffer = null;
     this.driveCurve = null;
     this.isPlaying = false;
@@ -109,7 +112,12 @@ export class MaggieMusicBox {
       comp.release.value = 0.16;
       this.anthemGain = this.ctx.createGain();
       this.anthemGain.gain.value = 0.42;
-      this.anthemGain.connect(comp);
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.smoothingTimeConstant = 0.72;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      this.anthemGain.connect(this.analyser);
+      this.analyser.connect(comp);
       comp.connect(this.ctx.destination);
 
       // Reusable crisp noise buffer for punchy rock snare, hi-hats & crash cymbals
@@ -135,7 +143,7 @@ export class MaggieMusicBox {
   }
 
   async prefetchThemeBytes() {
-    for (const url of ['./audio/tbbt_theme.m4a?v=20261211b', './audio/tbbt_theme.mp3', './audio/tbbt_theme.wav']) {
+    for (const url of ['./audio/tbbt_theme.m4a?v=20261211c', './audio/tbbt_theme.mp3', './audio/tbbt_theme.wav']) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
@@ -144,6 +152,28 @@ export class MaggieMusicBox {
       } catch (_) {}
     }
     return null;
+  }
+
+  getAnthemElapsed() {
+    if (!this.anthemPlaying) return null;
+    if (this.anthemAudioEl && !this.anthemAudioEl.paused) {
+      return this.anthemAudioEl.currentTime;
+    }
+    if (this.ctx && this.anthemStartCtxTime !== null) {
+      return Math.max(0, this.ctx.currentTime - this.anthemStartCtxTime);
+    }
+    return null;
+  }
+
+  getBeatEnergy() {
+    if (!this.anthemPlaying || !this.analyser || !this.freqData) return 0;
+    this.analyser.getByteFrequencyData(this.freqData);
+    // Focus on kick drum, bass & rock guitar punch (bins 1..12 ≈ 170Hz..2kHz)
+    let sum = 0;
+    for (let i = 1; i <= 12; i++) sum += this.freqData[i];
+    const avg = sum / (12 * 255);
+    // Contrast curve so quiet pauses sit near 0 and punchy drum hits snap up cleanly to ~1.0
+    return Math.min(1, Math.max(0, (avg - 0.24) * 2.35));
   }
 
   async tryLoadBuffer(urls) {
@@ -452,6 +482,7 @@ export class MaggieMusicBox {
 
   stopAnthem(fadeSec = 0.8) {
     this.anthemPlaying = false;
+    this.anthemStartCtxTime = null;
     this.anthemTimers.forEach(clearTimeout);
     this.anthemTimers = [];
     if (this.ctx && this.anthemGain) {
@@ -505,20 +536,21 @@ export class MaggieMusicBox {
       const now = this.ctx.currentTime;
       this.anthemGain.gain.cancelScheduledValues(now);
       this.anthemGain.gain.setValueAtTime(0.001, now);
-      this.anthemGain.gain.linearRampToValueAtTime(0.62, now + 0.30);
+      this.anthemGain.gain.linearRampToValueAtTime(0.62, now + 0.12);
 
       const src = this.ctx.createBufferSource();
       src.buffer = this.buffers.tbbtTheme;
       src.connect(this.anthemGain);
       src.start(now, 0);
       this.anthemSource = src;
+      this.anthemStartCtxTime = now;
       return;
     }
 
     // Bulletproof fallback: HTMLAudioElement if decodeAudioData wasn't supported for M4A
     if (this.rawThemeBytes) {
       try {
-        const el = new Audio('./audio/tbbt_theme.m4a?v=20261211b');
+        const el = new Audio('./audio/tbbt_theme.m4a?v=20261211c');
         el.volume = 0.62;
         this.anthemAudioEl = el;
         await el.play();
@@ -527,6 +559,7 @@ export class MaggieMusicBox {
     }
 
     const now = this.ctx.currentTime;
+    this.anthemStartCtxTime = now;
     this.anthemGain.gain.cancelScheduledValues(now);
     this.anthemGain.gain.setValueAtTime(0.44, now);
 
