@@ -108,8 +108,7 @@ const state = {
   kittyRipplePlayed: false,
   crownFlashPlayed: false,
   echoPulsePlayed: false,
-  showcaseCamCurve: null,
-  showcaseTargetCurve: null,
+  showcaseOrigin: null,
   hudShown: false,
   userInteracted: false,
   bazingaPulse: 99.0,
@@ -2405,8 +2404,7 @@ function startBigBangGenesis() {
   state.kittyRipplePlayed = false;
   state.crownFlashPlayed = false;
   state.echoPulsePlayed = false;
-  state.showcaseCamCurve = null;
-  state.showcaseTargetCurve = null;
+  state.showcaseOrigin = null;
   state.hudShown = false;
   state.userInteracted = false;
   state.sheldonTarget = 0;
@@ -2698,7 +2696,7 @@ function animate() {
         setTimeout(() => launchLeonidMeteor(false), 2400);
       }
 
-      if (g >= 24.4 && !state.echoPulsePlayed) {
+      if (g >= 24.8 && !state.echoPulsePlayed) {
         state.echoPulsePlayed = true;
         state.bazingaPulse = 0.0;
         spawnKnockRipple(new THREE.Vector3(0, TREE_BASE_Y - 0.25, 0), 17.5, 560, false);
@@ -2706,13 +2704,13 @@ function animate() {
         setTimeout(() => launchLeonidMeteor(false), 380);
       }
 
-      // ACT 8: Grand Panorama Reveal after One-Take Silky Fly-Around Showcase (28.2s - 29.8s)
-      if (g >= 28.2 && !state.hudShown) {
+      // ACT 8: Grand Panorama Reveal after Uninterrupted 360° Orbital Fly-Around (28.8s - 30.4s)
+      if (g >= 28.8 && !state.hudShown) {
         state.hudShown = true;
         heroHeader.classList.remove('hud-hidden');
         miniDock.classList.remove('hud-hidden');
       }
-      if (g >= 29.8) {
+      if (g >= 30.4) {
         state.animActive = false;
       }
     }
@@ -2734,43 +2732,42 @@ function animate() {
         camera.position.lerp(desiredCam, Math.min(1, dt * 1.8));
         controls.target.lerp(new THREE.Vector3(0, THREE.MathUtils.lerp(0.0, layout.targetY, camEase), 0), Math.min(1, dt * 2.0));
       } else {
-        // ONE-TAKE SILKY DRONE FLY-AROUND (21.6s - 29.4s): Zero hard cuts! One continuous Catmull-Rom 3D spline!
-        if (!state.showcaseCamCurve) {
-          const d = layout.heroZ;
-          const m = layout.isPortrait ? 1.08 : 1.0;
-          state.showcaseCamCurve = new THREE.CatmullRomCurve3(
-            [
-              camera.position.clone(),                                         // Exact current pos (zero jump!)
-              new THREE.Vector3( d * 0.56 * m, -3.4,  d * 0.56 * m),           // Swoop smoothly low & close right-front
-              new THREE.Vector3(-d * 0.70 * m,  5.6,  d * 0.42 * m),           // Sweep around left flank ascending
-              new THREE.Vector3(-d * 0.42 * m, 20.8,  d * 0.64 * m),           // Soar smoothly to high bird's-eye crown view
-              new THREE.Vector3( d * 0.44 * m,  7.6,  d * 0.90 * m),           // Descend gracefully along wide right arc
-              new THREE.Vector3( 0, layout.heroY, layout.heroZ)                // Settle dead-center into hero panorama!
-            ],
-            false,
-            'centripetal'
-          );
-          state.showcaseTargetCurve = new THREE.CatmullRomCurve3(
-            [
-              controls.target.clone(),
-              new THREE.Vector3(0,  3.1, 0),
-              new THREE.Vector3(0,  1.2, 0),
-              new THREE.Vector3(0, -1.0, 0),
-              new THREE.Vector3(0,  1.1, 0),
-              new THREE.Vector3(0, layout.targetY, 0)
-            ],
-            false,
-            'centripetal'
-          );
+        // UNINTERRUPTED 360° ONE-TAKE ORBITAL DRONE FLY-AROUND (21.6s - 30.2s):
+        // Pure cylindrical-spiral analytical path — ZERO reversals, ZERO cuts, liquid-silk C2 continuity!
+        if (!state.showcaseOrigin) {
+          const startAz = Math.atan2(camera.position.x, camera.position.z);
+          const startRad = Math.hypot(camera.position.x, camera.position.z);
+          state.showcaseOrigin = {
+            az: startAz,
+            rad: startRad,
+            y: camera.position.y,
+            targetY: controls.target.y
+          };
         }
 
-        const p = THREE.MathUtils.clamp((g - 21.6) / 7.8, 0, 1);
-        // Quintic smootherstep (C2 continuous: zero jerk at entry & landing!)
+        const orig = state.showcaseOrigin;
+        const p = THREE.MathUtils.clamp((g - 21.6) / 8.4, 0, 1);
+        // Quintic smootherstep (zero velocity & zero acceleration jerk at start and landing)
         const u = p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
-        const desiredCam = state.showcaseCamCurve.getPoint(u);
-        const desiredTarget = state.showcaseTargetCurve.getPoint(u);
-        camera.position.lerp(desiredCam, Math.min(1, dt * 4.2));
-        controls.target.lerp(desiredTarget, Math.min(1, dt * 4.5));
+        const env = Math.sin(u * Math.PI);
+
+        // One uninterrupted full 360° circular glide ending dead-center front (2π ≡ 0)
+        const az = THREE.MathUtils.lerp(orig.az, Math.PI * 2, u);
+
+        // Breathe closer during the intimate low pass & high crown fly-over, then open into hero panorama
+        const baseR = THREE.MathUtils.lerp(orig.rad, layout.heroZ, u);
+        const r = baseR - layout.heroZ * (layout.isPortrait ? 0.22 : 0.30) * Math.pow(env, 1.35);
+
+        // Smooth S-wave elevation: low upward hero pass (u≈0.24) -> soaring bird's-eye crown overlook (u≈0.64) -> heroY
+        const lowLobe = Math.exp(-Math.pow((u - 0.24) / 0.14, 2)) * env;
+        const highLobe = Math.exp(-Math.pow((u - 0.64) / 0.19, 2)) * env;
+        const y = THREE.MathUtils.lerp(orig.y, layout.heroY, u) - 7.4 * lowLobe + 20.6 * highLobe;
+        const targetY = THREE.MathUtils.lerp(orig.targetY, layout.targetY, u) + 2.4 * lowLobe - 2.6 * highLobe;
+
+        const desiredCam = new THREE.Vector3(Math.sin(az) * r, y, Math.cos(az) * r);
+        const desiredTarget = new THREE.Vector3(0, targetY, 0);
+        camera.position.lerp(desiredCam, Math.min(1, dt * 8.0));
+        controls.target.lerp(desiredTarget, Math.min(1, dt * 8.0));
       }
     }
   } else if (!state.started) {
@@ -2785,14 +2782,14 @@ function animate() {
 
   auraUniforms.uReveal.value = auraReveal;
 
-  // Silky Dynamic Rotation: smooth bell-curve fast spin (21.6s-29.0s) synced to the one-take fly-around!
+  // Liquid-Silk Bell-Curve Fast Spin (21.6s-30.0s) gliding harmoniously with the 360° orbital drone!
   let rotSpeed = 0.095;
   if (state.animActive) {
     const g = state.animTime;
-    if (g >= 21.6 && g < 29.2) {
-      const sp = (g - 21.6) / 7.6;
-      const bell = Math.pow(Math.sin(sp * Math.PI), 1.45);
-      rotSpeed = 0.095 + 1.18 * bell;
+    if (g >= 21.6 && g < 30.0) {
+      const sp = (g - 21.6) / 8.4;
+      const bell = Math.pow(Math.sin(sp * Math.PI), 1.6);
+      rotSpeed = 0.095 + 1.08 * bell;
     } else if (g > 3.6 && g < 13.5) {
       rotSpeed = 0.24;
     } else {
