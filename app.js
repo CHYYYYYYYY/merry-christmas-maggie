@@ -6,7 +6,6 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { MaggieMusicBox } from './audio.js?v=20261211c';
 import { SHELDON_PARTICLES } from './sheldon_particles.js';
 import { HELLO_KITTY_PARTICLES } from './hello_kitty_particles.js';
-import { MAGGIE_MORPH_COUNT, MAGGIE_MORPH_DATA } from './maggie_morph_particles.js?v=20261211g';
 
 // ==================== 1. SCENE, CAMERA & REFINED POST-PROCESSING ====================
 const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || Math.min(window.innerWidth, window.innerHeight) < 680;
@@ -1931,75 +1930,13 @@ const sheldonPoints = new THREE.Points(
 );
 sheldonGroup.add(sheldonPoints);
 
-// ==================== 11B. 15,000-PARTICLE LIVE MORPH: MAGGIE'S REAL PHOTO -> SOLO 3D PIXAR FIGURINE ====================
+// ==================== 11B. 36,000-PARTICLE HD LIVE MORPH: MAGGIE'S REAL PHOTO -> SOLO 3D PIXAR FIGURINE ====================
 const guardianGroup = new THREE.Group();
 guardianGroup.position.set(layout.guardianX, layout.guardianY, layout.guardianZ);
 guardianGroup.scale.setScalar(layout.guardianScale);
 scene.add(guardianGroup);
 
-const G_COUNT = MAGGIE_MORPH_COUNT;
 const guardianGeo = new THREE.BufferGeometry();
-const gFigPos = new Float32Array(G_COUNT * 3);
-const gPhotoPos = new Float32Array(G_COUNT * 3);
-const gScatterPos = new Float32Array(G_COUNT * 3);
-const gFigCol = new Float32Array(G_COUNT * 3);
-const gPhotoCol = new Float32Array(G_COUNT * 3);
-const gRole = new Float32Array(G_COUNT); // 0=body/face, 1=glowing golden star & star hairpin
-const gPhase = new Float32Array(G_COUNT);
-const gHNorm = new Float32Array(G_COUNT);
-
-for (let i = 0; i < G_COUNT; i++) {
-  const o = i * 12;
-  const px = MAGGIE_MORPH_DATA[o];
-  const py = MAGGIE_MORPH_DATA[o + 1];
-  const pr = MAGGIE_MORPH_DATA[o + 2] / 255;
-  const pg = MAGGIE_MORPH_DATA[o + 3] / 255;
-  const pb = MAGGIE_MORPH_DATA[o + 4] / 255;
-  const fx = MAGGIE_MORPH_DATA[o + 5];
-  const fy = MAGGIE_MORPH_DATA[o + 6];
-  const fz = MAGGIE_MORPH_DATA[o + 7];
-  const fr = MAGGIE_MORPH_DATA[o + 8] / 255;
-  const fg = MAGGIE_MORPH_DATA[o + 9] / 255;
-  const fb = MAGGIE_MORPH_DATA[o + 10] / 255;
-  const role = MAGGIE_MORPH_DATA[o + 11];
-
-  const i3 = i * 3;
-  gFigPos[i3] = fx;
-  gFigPos[i3 + 1] = fy;
-  gFigPos[i3 + 2] = fz;
-
-  gPhotoPos[i3] = px;
-  gPhotoPos[i3 + 1] = py;
-  gPhotoPos[i3 + 2] = 0.0;
-
-  const ang = Math.random() * Math.PI * 2;
-  const rad = 2.0 + Math.random() * 8.5;
-  gScatterPos[i3] = -10.6 + Math.cos(ang) * rad;
-  gScatterPos[i3 + 1] = (Math.random() - 0.5) * 14.0;
-  gScatterPos[i3 + 2] = -3.5 + Math.sin(ang) * rad;
-
-  gFigCol[i3] = fr;
-  gFigCol[i3 + 1] = fg;
-  gFigCol[i3 + 2] = fb;
-
-  gPhotoCol[i3] = pr;
-  gPhotoCol[i3 + 1] = pg;
-  gPhotoCol[i3 + 2] = pb;
-
-  gRole[i] = role;
-  gPhase[i] = Math.random() * Math.PI * 2;
-  gHNorm[i] = THREE.MathUtils.clamp((py + 4.4) / 8.8, 0, 1);
-}
-
-guardianGeo.setAttribute('position', new THREE.BufferAttribute(gFigPos, 3));
-guardianGeo.setAttribute('aPhotoPos', new THREE.BufferAttribute(gPhotoPos, 3));
-guardianGeo.setAttribute('aScatter', new THREE.BufferAttribute(gScatterPos, 3));
-guardianGeo.setAttribute('aColor', new THREE.BufferAttribute(gFigCol, 3));
-guardianGeo.setAttribute('aPhotoColor', new THREE.BufferAttribute(gPhotoCol, 3));
-guardianGeo.setAttribute('aRole', new THREE.BufferAttribute(gRole, 1));
-guardianGeo.setAttribute('aPhase', new THREE.BufferAttribute(gPhase, 1));
-guardianGeo.setAttribute('aHNorm', new THREE.BufferAttribute(gHNorm, 1));
-
 const guardianUniforms = {
   uTime: { value: 0 },
   uPR: { value: Math.min(window.devicePixelRatio, MAX_PR) },
@@ -2076,14 +2013,14 @@ const guardianPoints = new THREE.Points(
 
         // Gentle living breath + warm sparkle pulse on click/hover
         float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
-        p.x += sin(uTime * 1.1 + aPhase + p.y * 0.35) * 0.015 * revEase;
-        p.y += cos(uTime * 0.95 + aPhase) * 0.016 * revEase + pulseWave * 0.14 * revEase;
+        p.x += sin(uTime * 1.1 + aPhase + p.y * 0.35) * 0.010 * revEase;
+        p.y += cos(uTime * 0.95 + aPhase) * 0.012 * revEase + pulseWave * 0.14 * revEase;
         p.z += pulseWave * 0.16 * revEase;
 
         // Color transition: Photo True Colors -> Golden Stardust Wave Flash -> 3D Figurine True Colors!
         vec3 dustGold = mix(vec3(1.0, 0.88, 0.58), vec3(1.0, 0.78, 0.84), fract(aPhase * 2.5));
         vec3 baseCol = mix(aPhotoColor, aColor, smoothstep(0.15, 0.85, mEase));
-        baseCol = mix(baseCol, dustGold, morphArc * 0.78);
+        baseCol = mix(baseCol, dustGold, morphArc * 0.72);
         vec3 col = mix(dustGold, baseCol, smoothstep(0.24, 0.94, revEase));
 
         // 3D Figurine's glowing golden Christmas star & star hairpin gleam brighter on hover & click!
@@ -2096,14 +2033,16 @@ const guardianPoints = new THREE.Points(
           col = mix(col, vec3(1.0, 0.94, 0.84), pulseWave * 0.14 + uHover * 0.06);
         }
 
-        float tw = 0.93 + 0.07 * sin(uTime * 2.2 + aPhase * 6.2831);
+        float tw = 0.95 + 0.05 * sin(uTime * 2.2 + aPhase * 6.2831);
         vColor = col * tw;
-        vAlpha = smoothstep(0.0, 0.22, localRev) * (0.90 + 0.10 * revEase);
+        vAlpha = smoothstep(0.0, 0.22, localRev) * (0.94 + 0.06 * revEase);
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        float pt = ((0.35 + flight * 0.20 + morphArc * 0.24 + starBoost * 0.18) * 58.0 * uPR) / max(-mv.z, 1.0);
-        gl_PointSize = rev > 0.004 ? clamp(pt, 1.4, 8.0) : 0.0;
+        // Seamless HD cell-filling point size (zero sparse black gaps!) -> pinpoints when swirling in flight!
+        float settleScale = 1.08 - morphArc * 0.28 - flight * 0.22 + starBoost * 0.20;
+        float pt = (settleScale * 86.0 * uPR) / max(-mv.z, 1.0);
+        gl_PointSize = rev > 0.004 ? clamp(pt, 2.2, 8.5) : 0.0;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -2112,13 +2051,81 @@ const guardianPoints = new THREE.Points(
       void main() {
         float d = length(gl_PointCoord - 0.5);
         if (d > 0.5) discard;
-        float m = 1.0 - smoothstep(0.12, 0.5, d);
+        // Crisp, rich HD stardust disc with zero dark holes between neighboring pixels!
+        float m = 1.0 - smoothstep(0.24, 0.5, d);
         gl_FragColor = vec4(vColor, m * vAlpha);
       }
     `
   })
 );
 guardianGroup.add(guardianPoints);
+
+// Async binary loader for 36,000 HD paired Photo -> 3D Figurine particles (562KB, instant decode!)
+(async function loadMaggieMorphBinary() {
+  try {
+    const res = await fetch('./maggie_morph.bin?v=20261211i');
+    if (!res.ok) return;
+    const ab = await res.arrayBuffer();
+    const dv = new DataView(ab);
+    const total = Math.floor(ab.byteLength / 16);
+    const step = IS_MOBILE ? 2 : 1; // 36,000 HD on desktop, 18,000 crisp on mobile
+    const count = Math.ceil(total / step);
+
+    const gFigPos = new Float32Array(count * 3);
+    const gPhotoPos = new Float32Array(count * 3);
+    const gScatterPos = new Float32Array(count * 3);
+    const gFigCol = new Float32Array(count * 3);
+    const gPhotoCol = new Float32Array(count * 3);
+    const gRole = new Float32Array(count);
+    const gPhase = new Float32Array(count);
+    const gHNorm = new Float32Array(count);
+
+    let out = 0;
+    for (let i = 0; i < total; i += step) {
+      const off = i * 16;
+      const px = dv.getInt16(off, true) / 1000;
+      const py = dv.getInt16(off + 2, true) / 1000;
+      const fx = dv.getInt16(off + 4, true) / 1000;
+      const fy = dv.getInt16(off + 6, true) / 1000;
+      const fz = dv.getInt16(off + 8, true) / 1000;
+      const pr = dv.getUint8(off + 10) / 255;
+      const pg = dv.getUint8(off + 11) / 255;
+      const pb = dv.getUint8(off + 12) / 255;
+      const fr = dv.getUint8(off + 13) / 255;
+      const fg = dv.getUint8(off + 14) / 255;
+      const fbRaw = dv.getUint8(off + 15);
+      const role = fbRaw & 1;
+      const fb = (fbRaw & 0xFE) / 255;
+
+      const i3 = out * 3;
+      gFigPos[i3] = fx; gFigPos[i3 + 1] = fy; gFigPos[i3 + 2] = fz;
+      gPhotoPos[i3] = px; gPhotoPos[i3 + 1] = py; gPhotoPos[i3 + 2] = 0.0;
+
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 2.0 + Math.random() * 8.5;
+      gScatterPos[i3] = -10.6 + Math.cos(ang) * rad;
+      gScatterPos[i3 + 1] = (Math.random() - 0.5) * 14.0;
+      gScatterPos[i3 + 2] = -3.5 + Math.sin(ang) * rad;
+
+      gFigCol[i3] = fr; gFigCol[i3 + 1] = fg; gFigCol[i3 + 2] = fb;
+      gPhotoCol[i3] = pr; gPhotoCol[i3 + 1] = pg; gPhotoCol[i3 + 2] = pb;
+      gRole[out] = role;
+      gPhase[out] = Math.random() * Math.PI * 2;
+      gHNorm[out] = THREE.MathUtils.clamp((py + 4.4) / 8.8, 0, 1);
+      out++;
+    }
+
+    guardianGeo.setAttribute('position', new THREE.BufferAttribute(gFigPos, 3));
+    guardianGeo.setAttribute('aPhotoPos', new THREE.BufferAttribute(gPhotoPos, 3));
+    guardianGeo.setAttribute('aScatter', new THREE.BufferAttribute(gScatterPos, 3));
+    guardianGeo.setAttribute('aColor', new THREE.BufferAttribute(gFigCol, 3));
+    guardianGeo.setAttribute('aPhotoColor', new THREE.BufferAttribute(gPhotoCol, 3));
+    guardianGeo.setAttribute('aRole', new THREE.BufferAttribute(gRole, 1));
+    guardianGeo.setAttribute('aPhase', new THREE.BufferAttribute(gPhase, 1));
+    guardianGeo.setAttribute('aHNorm', new THREE.BufferAttribute(gHNorm, 1));
+    guardianGeo.computeBoundingSphere();
+  } catch (_) {}
+})();
 
 // Two whisper-soft orbiting protective starlight motes circling gently around Maggie & her Guardian!
 const guardianOrbitals = [
