@@ -1829,13 +1829,15 @@ const sheldonPoints = new THREE.Points(
         p.x += sin(uTime * 1.15 + aPhase + p.y * 0.4) * 0.018 * ease;
         p.y += cos(uTime * 0.95 + aPhase) * 0.018 * ease;
 
-        // Knocking hand (role == 2) knocks briskly forward in +Z synced to tok-tok-tok!
-        float handGlow = 0.0;
-        if (aRole > 1.5) {
-          p.z += uKnockPulse * 0.72;
-          p.y += uKnockPulse * 0.14;
-          handGlow = uKnockPulse;
-        }
+        // Seamless organic forearm-to-knuckle knocking motion (ZERO wrist seam or hard cut!)
+        float armX = 1.0 - smoothstep(-2.25, -1.10, position.x);
+        float armY = smoothstep(-4.60, -0.25, position.y);
+        float handW = armX * armY;
+        float knockSwing = sin(clamp(uKnockPulse, 0.0, 1.0) * 3.14159265);
+        p.z += knockSwing * (0.48 * handW + 0.06);
+        p.y += knockSwing * (0.09 * handW + 0.025);
+        p.x += knockSwing * (0.06 * handW);
+        float handGlow = knockSwing * handW;
 
         // Golden stardust while flying -> warm true Pixar colors once crystallized!
         vec3 dustGold = mix(vec3(1.0, 0.88, 0.56), vec3(0.68, 0.90, 1.0), fract(aPhase * 2.7));
@@ -1845,7 +1847,7 @@ const sheldonPoints = new THREE.Points(
         if (aRole > 0.5 && aRole < 1.5) {
           col = mix(col, vec3(1.0, 0.95, 0.72), 0.35 + uBoltFlash * 0.65);
         }
-        col = mix(col, vec3(1.0, 0.95, 0.80), handGlow * 0.35);
+        col = mix(col, vec3(1.0, 0.95, 0.82), handGlow * 0.28);
 
         float tw = 0.90 + 0.10 * sin(uTime * 2.4 + aPhase * 6.2831);
         vColor = col * tw;
@@ -2326,12 +2328,60 @@ function showEventToast(text, duration = 1200) {
   toastTimer = setTimeout(() => eventToast.classList.remove('show'), duration);
 }
 
-// Spawn a crisp particle burst right off Particle Sheldon's raised knocking hand!
+// Delicate 3D radial stardust sparks bursting softly off Sheldon's knuckles on each knock (ZERO clunky yellow oval!)
+const handKnockSparks = [];
+function spawnHandKnockSparks(origin, count = 46) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const vel = new Float32Array(count * 3);
+
+  const cGold = new THREE.Color('#ffe8a6');
+  const cPearl = new THREE.Color('#fffdf5');
+  const cIce = new THREE.Color('#b0ecff');
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    pos[i3] = origin.x + (Math.random() - 0.5) * 0.25;
+    pos[i3 + 1] = origin.y + (Math.random() - 0.5) * 0.25;
+    pos[i3 + 2] = origin.z + (Math.random() - 0.5) * 0.15;
+
+    const ang = Math.random() * Math.PI * 2;
+    const elev = (Math.random() - 0.5) * 1.1;
+    const spd = 1.6 + Math.random() * 3.4;
+    vel[i3] = Math.cos(ang) * Math.cos(elev) * spd;
+    vel[i3 + 1] = Math.sin(ang) * Math.cos(elev) * spd + 0.35;
+    vel[i3 + 2] = Math.abs(Math.sin(elev)) * spd * 0.65 + 0.5;
+
+    const r = Math.random();
+    tmp.copy(r < 0.55 ? cGold : (r < 0.86 ? cPearl : cIce));
+    col[i3] = tmp.r; col[i3 + 1] = tmp.g; col[i3 + 2] = tmp.b;
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+
+  const mat = new THREE.PointsMaterial({
+    size: 0.16,
+    map: softDotTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  handKnockSparks.push({ pts, geo, mat, vel, age: 0, life: 0.58 });
+}
+
+// Spawn delicate stardust sparks right off the front of Particle Sheldon's knuckles!
 function pulseSheldonHand() {
   state.sheldonKnockPulse = 1.0;
   if (state.sheldonReveal > 0.35) {
-    const handWorld = new THREE.Vector3(-2.9, -0.35, 1.1).applyMatrix4(sheldonGroup.matrixWorld);
-    spawnKnockRipple(handWorld, 2.2, 100, true);
+    const handWorld = new THREE.Vector3(-2.85, -0.22, 1.95).applyMatrix4(sheldonGroup.matrixWorld);
+    spawnHandKnockSparks(handWorld, 46);
   }
 }
 
@@ -2954,6 +3004,31 @@ function animate() {
     }
     kr.geo.attributes.position.needsUpdate = true;
     kr.mat.opacity = Math.pow(1.0 - p, 1.35) * 0.95;
+  }
+
+  // Update Delicate 3D Stardust Sparks off Sheldon's Knocking Knuckles
+  for (let i = handKnockSparks.length - 1; i >= 0; i--) {
+    const sp = handKnockSparks[i];
+    sp.age += dt;
+    const p = sp.age / sp.life;
+    if (p >= 1) {
+      scene.remove(sp.pts);
+      sp.geo.dispose();
+      sp.mat.dispose();
+      handKnockSparks.splice(i, 1);
+      continue;
+    }
+    const drag = Math.pow(1.0 - p, 1.6);
+    const arr = sp.geo.attributes.position.array;
+    const count = sp.vel.length / 3;
+    for (let j = 0; j < count; j++) {
+      const j3 = j * 3;
+      arr[j3]     += sp.vel[j3] * dt * drag;
+      arr[j3 + 1] += (sp.vel[j3 + 1] * drag - 0.65 * p) * dt;
+      arr[j3 + 2] += sp.vel[j3 + 2] * dt * drag;
+    }
+    sp.geo.attributes.position.needsUpdate = true;
+    sp.mat.opacity = Math.pow(1.0 - p, 1.55) * 0.90;
   }
 
   // Clear yet ethereal twinkling pure-stardust Leo (♌) glyph in the upper-left sky
