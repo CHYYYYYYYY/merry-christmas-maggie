@@ -639,19 +639,53 @@ function randomBohrAtomPos(idx) {
   );
 }
 
-// Sculptural 3D Stardust Heart (for Maggie — crisp front-facing heart silhouette + sculpted 3D volume!)
-function randomHeart3DPos() {
-  const t = Math.random() * Math.PI * 2;
-  const isRim = Math.random() < 0.36;
-  const shell = isRim ? (0.94 + Math.random() * 0.06) : Math.pow(Math.random(), 0.34);
+// Sculptural 3D Crystal Stardust Heart (for Maggie — arc-length uniform sampling: ZERO clumping, fits 100% in frame!)
+const HEART_ARC_SAMPLES = 1024;
+const heartCurvePts = [];
+const heartCumLen = new Float32Array(HEART_ARC_SAMPLES + 1);
+for (let i = 0; i <= HEART_ARC_SAMPLES; i++) {
+  const t = (i / HEART_ARC_SAMPLES) * Math.PI * 2;
+  // Graceful, plump-lobed romantic heart silhouette (slightly sleeker waist & softer cleft)
   const hx = 16.0 * Math.pow(Math.sin(t), 3);
-  const hy = 13.0 * Math.cos(t) - 5.0 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - Math.cos(4 * t);
-  const edgeFade = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.92));
-  const hz = (Math.random() - 0.5) * 2.0 * 4.6 * edgeFade;
-  const scale = 0.64;
+  const hy = 13.0 * Math.cos(t) - 4.8 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - 0.85 * Math.cos(4 * t);
+  heartCurvePts.push([hx, hy]);
+  if (i > 0) {
+    const dx = hx - heartCurvePts[i - 1][0];
+    const dy = hy - heartCurvePts[i - 1][1];
+    heartCumLen[i] = heartCumLen[i - 1] + Math.hypot(dx, dy);
+  }
+}
+const HEART_TOTAL_LEN = heartCumLen[HEART_ARC_SAMPLES];
+
+function sampleUniformHeartT() {
+  const target = Math.random() * HEART_TOTAL_LEN;
+  let lo = 0, hi = HEART_ARC_SAMPLES;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (heartCumLen[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return (lo / HEART_ARC_SAMPLES) * Math.PI * 2;
+}
+
+function randomHeart3DPos() {
+  const t = sampleUniformHeartT();
+  // 42% crisp gleaming contour rim + 58% area-uniform 3D pillow surface (ZERO vertical clumping!)
+  const isRim = Math.random() < 0.42;
+  const shell = isRim ? (0.955 + Math.random() * 0.045) : Math.pow(Math.random(), 0.46);
+  const hx = 16.0 * Math.pow(Math.sin(t), 3);
+  const hy = 13.0 * Math.cos(t) - 4.8 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - 0.85 * Math.cos(4 * t);
+  // Smooth 3D inflated pillow thickness (hollow crystal shell feel so it glows softly in 3D!)
+  const dome = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.94));
+  const signZ = Math.random() < 0.5 ? 1 : -1;
+  const hz = isRim
+    ? (Math.random() - 0.5) * 0.65
+    : signZ * (0.68 + Math.random() * 0.32) * 4.4 * dome;
+  // Compact luxury framing scale so both upper lobes & bottom tip fit 100% inside the screen with clean margins!
+  const scale = 0.43;
   return new THREE.Vector3(
     hx * shell * scale,
-    1.5 + hy * shell * scale,
+    2.1 + hy * shell * scale,
     hz * scale
   );
 }
@@ -846,11 +880,11 @@ worldGroup.add(
           vec3 atomSpin = rotY(vec3(aAtomPos.x * atomBreath, 0.8 + (aAtomPos.y - 0.8) * atomBreath, aAtomPos.z * atomBreath), uFaceCamY + sin(uTime * 0.9) * 0.28);
           vec3 atomPos = mix(nebulaPos, atomSpin, amEase);
 
-          // ACT 4: Sculptural 3D Champagne & Rose-Gold Stardust Heart (dead-center front-facing, beating to the real music!)
+          // ACT 4: Sculptural 3D Rose-Gold & Ruby Crystal Stardust Heart (dead-center, cleanly framed, beating to the music!)
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
           float beat = 1.0 + 0.045 * pow(max(0.0, sin(uTime * 3.8)), 4.0) + uBeat * 0.085;
-          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
+          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 2.1 + (aHeartPos.y - 2.1) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.14);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
           // ACT 5: Heart Uncoiling Upward Tier-by-Tier into the 20-Tier Alpine Christmas Tree
@@ -870,14 +904,18 @@ worldGroup.add(
           vec3 atomTint = length(aAtomPos - vec3(0.0, 0.8, 0.0)) < 2.8
             ? vec3(1.0, 0.93, 0.72)
             : mix(vec3(0.68, 0.92, 1.0), vec3(1.0, 0.86, 0.56), fract(aPhase * 2.3));
-          vec3 heartTint = mix(vec3(1.0, 0.74, 0.80), vec3(1.0, 0.90, 0.68), fract(aPhase * 2.9));
+          // Lush velvet ruby-rose interior -> gleaming champagne-gold & pearl-blush outer rim!
+          float heartRad = clamp(length(vec2(aHeartPos.x, aHeartPos.y - 2.1)) / 6.2, 0.0, 1.0);
+          vec3 heartInner = mix(vec3(0.92, 0.24, 0.44), vec3(1.0, 0.52, 0.68), fract(aPhase * 2.3));
+          vec3 heartRim = mix(vec3(1.0, 0.86, 0.74), vec3(1.0, 0.95, 0.88), fract(aPhase * 3.7));
+          vec3 heartTint = mix(heartInner, heartRim, smoothstep(0.55, 0.98, heartRad));
           vec3 preTreeCol = mix(bangTint, atomTint, amEase);
           preTreeCol = mix(preTreeCol, heartTint, hmEase);
           vec3 col = mix(preTreeCol, aColor, smoothstep(0.18, 0.92, gEase));
           col = mix(col, vec3(0.99, 0.90, 0.66), bazWave * 0.72 + uBeat * 0.14);
 
-          vColor = col * (1.0 + uBeat * 0.18);
-          vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.34 + 0.14 * max(amEase, hmEase) + 0.36 * gEase);
+          vColor = col * (1.0 + uBeat * 0.18 + hmEase * 0.16);
+          vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.36 + 0.16 * amEase + 0.34 * hmEase + 0.36 * gEase);
 
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mv;
@@ -1037,7 +1075,7 @@ worldGroup.add(
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
           float beat = 1.0 + 0.045 * pow(max(0.0, sin(uTime * 3.8)), 4.0) + uBeat * 0.085;
-          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
+          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 2.1 + (aHeartPos.y - 2.1) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.14);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
           float localG = clamp((uTreeGather * 1.68 - aHeight * 0.68), 0.0, 1.0);
@@ -1051,8 +1089,8 @@ worldGroup.add(
           float bazY = -12.0 + uBazinga * 22.0;
           float baz = exp(-pow((pos.y - bazY) * 0.5, 2.0)) * (1.0 - smoothstep(1.1, 1.8, uBazinga));
 
-          vec3 col = mix(aColor, vec3(1.0, 0.80, 0.86), hmEase * 0.55);
-          vColor = col * (0.96 * tw + baz * 1.8 + uBeat * 0.48);
+          vec3 col = mix(aColor, mix(vec3(1.0, 0.56, 0.72), vec3(1.0, 0.92, 0.80), fract(aPhase * 2.1)), hmEase * 0.78);
+          vColor = col * (0.96 * tw + baz * 1.8 + uBeat * 0.48 + hmEase * 0.25);
           vAlpha = smoothstep(0.0, 0.12, uBangExpand) * (0.30 + 0.46 * tw + uBeat * 0.22);
 
           vec4 mv = modelViewMatrix * vec4(pos, 1.0);
@@ -2709,8 +2747,8 @@ function animate() {
 
       if (g >= 18.15 && !state.heartPulsePlayed) {
         state.heartPulsePlayed = true;
-        spawnKnockRipple(new THREE.Vector3(0, 1.5, 0), 17.5, 520, true);
-        spawnKnockRipple(new THREE.Vector3(0, 1.5, 0), 16.0, 420, false);
+        spawnKnockRipple(new THREE.Vector3(0, 2.1, 0), 15.0, 520, true);
+        spawnKnockRipple(new THREE.Vector3(0, 2.1, 0), 14.0, 420, false);
         launchLeonidMeteor(true);
         setTimeout(() => launchLeonidMeteor(false), 260);
         setTimeout(() => launchLeonidMeteor(true), 580);
