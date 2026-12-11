@@ -29,9 +29,9 @@ function getLayoutMetrics() {
       sheldonY: -1.6,
       sheldonZ: 3.4,
       sheldonScale: 1.0,
-      guardianX: -10.8,
-      guardianY: -1.6,
-      guardianZ: 3.6,
+      guardianX: 10.6,
+      guardianY: -1.5,
+      guardianZ: 3.5,
       guardianScale: 1.0
     };
   }
@@ -49,10 +49,10 @@ function getLayoutMetrics() {
     sheldonY: -1.8,
     sheldonZ: 4.4,
     sheldonScale: 0.78,
-    guardianX: -5.2,
-    guardianY: -1.8,
-    guardianZ: 4.6,
-    guardianScale: 0.72
+    guardianX: 5.5,
+    guardianY: -1.7,
+    guardianZ: 4.5,
+    guardianScale: 0.76
   };
 }
 
@@ -136,6 +136,9 @@ const state = {
   guardianMorph: 0.0,
   guardianMorphTarget: 0.0,
   guardianPulse: 0.0,
+  guardianTwirl: 0.0,
+  guardianHover: 0.0,
+  guardianLookX: 0.0,
   guardianMsgIdx: 0
 };
 
@@ -1971,9 +1974,9 @@ for (let i = 0; i < G_COUNT; i++) {
 
   const ang = Math.random() * Math.PI * 2;
   const rad = 2.0 + Math.random() * 8.5;
-  gScatterPos[i3] = 10.8 + Math.cos(ang) * rad;
+  gScatterPos[i3] = -10.6 + Math.cos(ang) * rad;
   gScatterPos[i3 + 1] = (Math.random() - 0.5) * 14.0;
-  gScatterPos[i3 + 2] = -3.6 + Math.sin(ang) * rad;
+  gScatterPos[i3 + 2] = -3.5 + Math.sin(ang) * rad;
 
   gFigCol[i3] = fr;
   gFigCol[i3 + 1] = fg;
@@ -2002,7 +2005,10 @@ const guardianUniforms = {
   uPR: { value: Math.min(window.devicePixelRatio, MAX_PR) },
   uReveal: { value: 0 },
   uMorph: { value: 0 },
-  uPulse: { value: 0 }
+  uPulse: { value: 0 },
+  uTwirl: { value: 0 },
+  uHover: { value: 0 },
+  uLookX: { value: 0 }
 };
 
 const guardianPoints = new THREE.Points(
@@ -2026,6 +2032,9 @@ const guardianPoints = new THREE.Points(
       uniform float uReveal;
       uniform float uMorph;
       uniform float uPulse;
+      uniform float uTwirl;
+      uniform float uHover;
+      uniform float uLookX;
 
       varying vec3 vColor;
       varying float vAlpha;
@@ -2051,20 +2060,25 @@ const guardianPoints = new THREE.Points(
         morphedPos.z += morphArc * (0.95 + 0.55 * sin(aPhase * 4.0));
         morphedPos.y += morphArc * 0.32;
 
-        // Subtle playful 3D parallax sway once transformed into the 3D figurine so depth pops vividly!
-        morphedPos = rotY(morphedPos, sin(uTime * 1.05) * 0.24 * mEase);
+        // Interactive 3D gaze follow + joyful 360° celebratory jump-twirl when Maggie clicks on her 3D figurine!
+        float twirlP = clamp(uTwirl, 0.0, 1.0);
+        float twirlEase = twirlP * twirlP * (3.0 - 2.0 * twirlP);
+        float jumpY = sin(twirlP * 3.14159265) * 1.15;
+        float gazeYaw = (sin(uTime * 0.95) * 0.16 + uLookX * 0.34) * mEase;
+        morphedPos = rotY(morphedPos, gazeYaw + twirlEase * 6.2831853);
+        morphedPos.y += jumpY * mEase;
 
         // Entry/Exit stardust gather from tree
         vec3 p = mix(aScatter, morphedPos, revEase);
         float flight = sin(revEase * 3.14159265);
-        p = rotY(p, -flight * (1.6 + fract(aPhase) * 1.0));
+        p = rotY(p, flight * (1.6 + fract(aPhase) * 1.0));
         p.y += flight * sin(aPhase * 3.0) * 1.0;
 
-        // Gentle living breath + warm sparkle pulse on click
+        // Gentle living breath + warm sparkle pulse on click/hover
         float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
         p.x += sin(uTime * 1.1 + aPhase + p.y * 0.35) * 0.015 * revEase;
-        p.y += cos(uTime * 0.95 + aPhase) * 0.016 * revEase + pulseWave * 0.08 * revEase;
-        p.z += pulseWave * 0.14 * revEase;
+        p.y += cos(uTime * 0.95 + aPhase) * 0.016 * revEase + pulseWave * 0.14 * revEase;
+        p.z += pulseWave * 0.16 * revEase;
 
         // Color transition: Photo True Colors -> Golden Stardust Wave Flash -> 3D Figurine True Colors!
         vec3 dustGold = mix(vec3(1.0, 0.88, 0.58), vec3(1.0, 0.78, 0.84), fract(aPhase * 2.5));
@@ -2072,14 +2086,14 @@ const guardianPoints = new THREE.Points(
         baseCol = mix(baseCol, dustGold, morphArc * 0.78);
         vec3 col = mix(dustGold, baseCol, smoothstep(0.24, 0.94, revEase));
 
-        // 3D Figurine's glowing golden Christmas star & star hairpin gleam warmly once morphed!
+        // 3D Figurine's glowing golden Christmas star & star hairpin gleam brighter on hover & click!
         float starBoost = 0.0;
         if (aRole > 0.5 && mEase > 0.45) {
           float sparkle = 0.5 + 0.5 * sin(uTime * 5.2 + aPhase * 6.2831);
-          col = mix(col, vec3(1.0, 0.97, 0.80), (0.45 + sparkle * 0.38 + pulseWave * 0.5) * mEase);
-          starBoost = (0.35 + pulseWave * 0.45) * mEase;
+          col = mix(col, vec3(1.0, 0.98, 0.82), (0.45 + sparkle * 0.38 + uHover * 0.32 + pulseWave * 0.55) * mEase);
+          starBoost = (0.35 + uHover * 0.28 + pulseWave * 0.50) * mEase;
         } else {
-          col = mix(col, vec3(1.0, 0.94, 0.84), pulseWave * 0.14);
+          col = mix(col, vec3(1.0, 0.94, 0.84), pulseWave * 0.14 + uHover * 0.06);
         }
 
         float tw = 0.93 + 0.07 * sin(uTime * 2.2 + aPhase * 6.2831);
@@ -2675,18 +2689,46 @@ function playMaggiePhotoTo3DMorph() {
 
 function interactMaggieGuardian() {
   if (state.guardianTarget < 0.5) return;
-  // Clicking directly on 3D Maggie replays Photo -> 3D magic or toggles back & forth!
-  if (state.guardianMorph > 0.85) {
-    playMaggiePhotoTo3DMorph();
-  } else {
+  // Cycle through 4 rich, playful interactive magic moves whenever Maggie clicks on her 3D miniature!
+  const step = state.guardianMsgIdx % 4;
+  state.guardianMsgIdx++;
+
+  const centerWorld = new THREE.Vector3(0, 0.2, 0.2).applyMatrix4(guardianGroup.matrixWorld);
+  const starWorld = new THREE.Vector3(-0.35, 1.05, 1.35).applyMatrix4(guardianGroup.matrixWorld);
+
+  if (step === 0) {
+    // Interaction 1: Joyful 360° Jump-Twirl + Star Wish Sparks + Shooting Star!
+    state.guardianTwirl = 0.001;
     state.guardianPulse = 1.0;
     musicBox.playBazingaChime();
-    const starWorld = new THREE.Vector3(-0.35, 1.05, 1.35).applyMatrix4(guardianGroup.matrixWorld);
-    spawnHandKnockSparks(starWorld, 48);
+    spawnHandKnockSparks(starWorld, 68);
+    spawnGuardianShield(centerWorld, layout.isPortrait ? 4.0 : 5.0, 200);
     launchLeonidMeteor(true);
-    const line = GUARDIAN_WHISPERS[state.guardianMsgIdx % GUARDIAN_WHISPERS.length];
-    state.guardianMsgIdx++;
-    showGuardianToast(line, 2600);
+    showGuardianToast('“Make a wish upon my Christmas star! ✦”', 2800);
+  } else if (step === 1) {
+    // Interaction 2: Casts Magic Starlight Across to Light Up the Entire Christmas Tree + Twin Starlight Fish!
+    state.guardianPulse = 1.0;
+    state.bazingaPulse = 0.0;
+    state.crownBoost = 1.0;
+    state.fishBoost = 1.0;
+    musicBox.playBazingaChime();
+    spawnHandKnockSparks(starWorld, 60);
+    spawnKnockRipple();
+    launchShootingStar();
+    showGuardianToast('“Lighting up the whole tree for you! ✦”', 2800);
+  } else if (step === 2) {
+    // Interaction 3: Happy Twirl + Rose-Gold Starlight Dome Shower + Double Leonid Meteors!
+    state.guardianTwirl = 0.001;
+    state.guardianPulse = 1.0;
+    musicBox.playBazingaChime();
+    spawnGuardianShield(centerWorld, layout.isPortrait ? 4.6 : 5.8, 280);
+    spawnHandKnockSparks(starWorld, 54);
+    launchLeonidMeteor(true);
+    setTimeout(() => launchLeonidMeteor(false), 320);
+    showGuardianToast('“In every dimension, still my favorite. ✦”', 2800);
+  } else {
+    // Interaction 4: Replays the full live Real Photo -> 3D Miniature Stardust Morph!
+    playMaggiePhotoTo3DMorph();
   }
 }
 
@@ -2697,6 +2739,13 @@ function toggleMaggieGuardian() {
   state.guardianTarget = turningOn ? 1.0 : 0.0;
   if (btnGuardian) btnGuardian.classList.toggle('active', turningOn);
   if (turningOn) {
+    // Share the right-hand hero spotlight cleanly with Sheldon (auto-hide Sheldon if active)
+    state.sheldonTarget = 0.0;
+    state.sheldonAutoHideAt = 0;
+    knockTimeouts.forEach(clearTimeout);
+    knockTimeouts = [];
+    eventToast.classList.remove('show');
+    state.guardianMsgIdx = 0;
     playMaggiePhotoTo3DMorph();
   } else if (guardianToast) {
     guardianToast.classList.remove('show');
@@ -2765,6 +2814,14 @@ let knockTimeouts = [];
 function triggerSheldonKnock() {
   knockTimeouts.forEach(clearTimeout);
   knockTimeouts = [];
+  // Share the right-hand hero spotlight cleanly with Maggie 3D (dissolve Maggie if currently shown)
+  if (state.guardianTarget > 0.5) {
+    morphTimeouts.forEach(clearTimeout);
+    morphTimeouts = [];
+    state.guardianTarget = 0.0;
+    if (btnGuardian) btnGuardian.classList.remove('active');
+    if (guardianToast) guardianToast.classList.remove('show');
+  }
   summonSheldonForKnock(6.2);
 
   const rounds = [
@@ -2854,8 +2911,11 @@ function startBigBangGenesis() {
   state.guardianMorph = 0;
   state.guardianMorphTarget = 0;
   state.guardianPulse = 0;
+  state.guardianTwirl = 0;
+  state.guardianHover = 0;
   guardianUniforms.uReveal.value = 0;
   guardianUniforms.uMorph.value = 0;
+  guardianUniforms.uTwirl.value = 0;
   if (btnGuardian) btnGuardian.classList.remove('active');
   if (guardianToast) guardianToast.classList.remove('show');
 
@@ -2913,8 +2973,10 @@ let clickDown = { x: 0, y: 0 };
 renderer.domElement.addEventListener('pointermove', (e) => {
   clickNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   clickNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  state.guardianLookX = THREE.MathUtils.clamp(clickNDC.x, -1, 1);
   if (!state.started || state.animActive) {
     container.classList.remove('pointer-hover');
+    state.guardianHover = 0;
     return;
   }
   clickRaycaster.setFromCamera(clickNDC, camera);
@@ -2922,6 +2984,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     h.object.userData.action !== 'guardian' || state.guardianReveal > 0.4
   );
   container.classList.toggle('pointer-hover', hits.length > 0);
+  state.guardianHover = hits.some((h) => h.object.userData.action === 'guardian') ? 1.0 : 0.0;
 });
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -3366,19 +3429,26 @@ function animate() {
     eventToast.style.top = `${clampedY}px`;
   }
 
-  // Update 15,000-Particle Live Photo -> 3D Miniature Maggie Morph (left-front beside tree, interactive!)
+  // Update 15,000-Particle Live Photo -> 3D Miniature Maggie Morph (right-front spotlight, same side as Sheldon!)
   state.guardianReveal += (state.guardianTarget - state.guardianReveal) * Math.min(1, dt * 3.0);
-  // Smooth, sumptuous 2.6-second morph wave from Real Photo (0) -> 3D Miniature Maggie (1)
+  // Smooth, sumptuous 2.5-second morph wave from Real Photo (0) -> 3D Miniature Maggie (1)
   if (state.guardianMorph < state.guardianMorphTarget) {
     state.guardianMorph = Math.min(state.guardianMorphTarget, state.guardianMorph + dt * 0.42);
   } else if (state.guardianMorph > state.guardianMorphTarget) {
     state.guardianMorph = Math.max(state.guardianMorphTarget, state.guardianMorph - dt * 0.65);
+  }
+  if (state.guardianTwirl > 0) {
+    state.guardianTwirl += dt * 1.15;
+    if (state.guardianTwirl >= 1.0) state.guardianTwirl = 0.0;
   }
   state.guardianPulse = Math.max(0, state.guardianPulse - dt * 1.45);
   guardianUniforms.uTime.value = t;
   guardianUniforms.uReveal.value = state.guardianReveal;
   guardianUniforms.uMorph.value = state.guardianMorph;
   guardianUniforms.uPulse.value = state.guardianPulse;
+  guardianUniforms.uTwirl.value = state.guardianTwirl;
+  guardianUniforms.uHover.value += (state.guardianHover - guardianUniforms.uHover.value) * Math.min(1, dt * 8.0);
+  guardianUniforms.uLookX.value += (state.guardianLookX - guardianUniforms.uLookX.value) * Math.min(1, dt * 5.0);
 
   guardianGroup.position.set(layout.guardianX, layout.guardianY + Math.sin(t * 1.0 + 1.2) * 0.20, layout.guardianZ);
   guardianGroup.scale.setScalar(layout.guardianScale);
@@ -3387,16 +3457,18 @@ function animate() {
   const gOrbScale = Math.max(0.001, state.guardianReveal);
   guardianOrbitals.forEach((orb, idx) => {
     orb.group.scale.setScalar(gOrbScale);
-    orb.update(t * (1.15 + idx * 0.3) * (1.0 + state.guardianPulse * 1.4) + idx * 3.14);
+    orb.update(t * (1.15 + idx * 0.3) * (1.0 + state.guardianPulse * 1.6) + idx * 3.14);
   });
 
   if (guardianToast && state.guardianReveal > 0.2) {
-    const gAnchor = new THREE.Vector3(0, 5.9, 0.8).applyMatrix4(guardianGroup.matrixWorld);
+    const gAnchor = new THREE.Vector3(0.4, 5.8, 0.8).applyMatrix4(guardianGroup.matrixWorld);
     gAnchor.project(camera);
     if (gAnchor.z < 1.0) {
       const gx = (gAnchor.x * 0.5 + 0.5) * window.innerWidth;
       const gy = (-gAnchor.y * 0.5 + 0.5) * window.innerHeight;
-      const clampedGX = Math.max(130, Math.min(window.innerWidth * 0.48, gx));
+      const minGX = layout.isPortrait ? window.innerWidth * 0.44 : window.innerWidth * 0.62;
+      const maxGX = window.innerWidth - (layout.isPortrait ? 120 : 165);
+      const clampedGX = Math.max(minGX, Math.min(maxGX, gx));
       const clampedGY = Math.max(106, Math.min(window.innerHeight - 150, gy));
       guardianToast.style.left = `${clampedGX}px`;
       guardianToast.style.top = `${clampedGY}px`;
