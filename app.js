@@ -29,8 +29,8 @@ function getLayoutMetrics() {
       sheldonZ: 3.4,
       sheldonScale: 1.0,
       guardianX: 10.6,
-      guardianY: -1.5,
-      guardianZ: 3.5,
+      guardianY: -5.85,
+      guardianZ: 3.8,
       guardianScale: 1.0
     };
   }
@@ -49,8 +49,8 @@ function getLayoutMetrics() {
     sheldonZ: 4.4,
     sheldonScale: 0.78,
     guardianX: 5.5,
-    guardianY: -1.7,
-    guardianZ: 4.5,
+    guardianY: -6.9,
+    guardianZ: 4.6,
     guardianScale: 0.76
   };
 }
@@ -2175,7 +2175,7 @@ const maggie3DMesh = new THREE.Mesh(
         float jumpY = sin(twirlP * 3.14159265) * 1.15;
         float gazeYaw = (sin(uTime * 0.95) * 0.16 + uLookX * 0.34) * mFull;
         p = rotY(p, gazeYaw + twirlEase * 6.2831853);
-        p.y += jumpY * mFull + sin(uTime * 1.4) * 0.08;
+        p.y += jumpY * mFull + sin(uTime * 1.4) * 0.03;
 
         float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
         p.y += pulseWave * 0.14;
@@ -3615,7 +3615,7 @@ function animate() {
   guardianUniforms.uHover.value += (state.guardianHover - guardianUniforms.uHover.value) * Math.min(1, dt * 8.0);
   guardianUniforms.uLookX.value += (state.guardianLookX - guardianUniforms.uLookX.value) * Math.min(1, dt * 5.0);
 
-  guardianGroup.position.set(layout.guardianX, layout.guardianY + Math.sin(t * 1.0 + 1.2) * 0.20, layout.guardianZ);
+  guardianGroup.position.set(layout.guardianX, layout.guardianY, layout.guardianZ);
   guardianGroup.scale.setScalar(layout.guardianScale);
   guardianGroup.lookAt(camera.position.x * 0.55, layout.guardianY, camera.position.z);
 
