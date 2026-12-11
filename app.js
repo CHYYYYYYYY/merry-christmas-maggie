@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { MaggieMusicBox } from './audio.js?v=20261211c';
 import { SHELDON_PARTICLES } from './sheldon_particles.js';
 import { HELLO_KITTY_PARTICLES } from './hello_kitty_particles.js';
+import { MAGGIE_GUARDIAN_PARTICLES } from './maggie_guardian_particles.js?v=20261211f';
 
 // ==================== 1. SCENE, CAMERA & REFINED POST-PROCESSING ====================
 const IS_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || Math.min(window.innerWidth, window.innerHeight) < 680;
@@ -27,7 +28,11 @@ function getLayoutMetrics() {
       sheldonX: 10.6,
       sheldonY: -1.6,
       sheldonZ: 3.4,
-      sheldonScale: 1.0
+      sheldonScale: 1.0,
+      guardianX: -10.8,
+      guardianY: -1.6,
+      guardianZ: 3.6,
+      guardianScale: 1.0
     };
   }
   const s = Math.max(0.42, Math.min(1.0, aspect / 0.95));
@@ -43,7 +48,11 @@ function getLayoutMetrics() {
     sheldonX: 5.5,
     sheldonY: -1.8,
     sheldonZ: 4.4,
-    sheldonScale: 0.78
+    sheldonScale: 0.78,
+    guardianX: -5.2,
+    guardianY: -1.8,
+    guardianZ: 4.6,
+    guardianScale: 0.72
   };
 }
 
@@ -121,7 +130,11 @@ const state = {
   sheldonReveal: 0.0,
   sheldonAutoHideAt: 0,
   sheldonKnockPulse: 0.0,
-  sheldonBoltFlash: 0.0
+  sheldonBoltFlash: 0.0,
+  guardianTarget: 0.0,
+  guardianReveal: 0.0,
+  guardianPulse: 0.0,
+  guardianMsgIdx: 0
 };
 
 controls.addEventListener('start', () => {
@@ -1913,6 +1926,189 @@ const sheldonPoints = new THREE.Points(
 );
 sheldonGroup.add(sheldonPoints);
 
+// ==================== 11B. 17,800-PARTICLE 3D MAGGIE & HER VIRTUAL GUARDIAN (INTERACTIVE) ====================
+const guardianGroup = new THREE.Group();
+guardianGroup.position.set(layout.guardianX, layout.guardianY, layout.guardianZ);
+guardianGroup.scale.setScalar(layout.guardianScale);
+scene.add(guardianGroup);
+
+const G_COUNT = MAGGIE_GUARDIAN_PARTICLES.length;
+const guardianGeo = new THREE.BufferGeometry();
+const gTargetPos = new Float32Array(G_COUNT * 3);
+const gScatterPos = new Float32Array(G_COUNT * 3);
+const gColor = new Float32Array(G_COUNT * 3);
+const gRole = new Float32Array(G_COUNT); // 0=portrait, 1=guardian palm star & Maggie star hairpin
+const gPhase = new Float32Array(G_COUNT);
+
+for (let i = 0; i < G_COUNT; i++) {
+  const [x, y, z, r, g, b, role] = MAGGIE_GUARDIAN_PARTICLES[i];
+  const i3 = i * 3;
+  gTargetPos[i3] = x;
+  gTargetPos[i3 + 1] = y;
+  gTargetPos[i3 + 2] = z;
+
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 2.0 + Math.random() * 8.5;
+  gScatterPos[i3] = 10.8 + Math.cos(ang) * rad;
+  gScatterPos[i3 + 1] = (Math.random() - 0.5) * 14.0;
+  gScatterPos[i3 + 2] = -3.6 + Math.sin(ang) * rad;
+
+  gColor[i3] = r;
+  gColor[i3 + 1] = g;
+  gColor[i3 + 2] = b;
+  gRole[i] = role;
+  gPhase[i] = Math.random() * Math.PI * 2;
+}
+
+guardianGeo.setAttribute('position', new THREE.BufferAttribute(gTargetPos, 3));
+guardianGeo.setAttribute('aScatter', new THREE.BufferAttribute(gScatterPos, 3));
+guardianGeo.setAttribute('aColor', new THREE.BufferAttribute(gColor, 3));
+guardianGeo.setAttribute('aRole', new THREE.BufferAttribute(gRole, 1));
+guardianGeo.setAttribute('aPhase', new THREE.BufferAttribute(gPhase, 1));
+
+const guardianUniforms = {
+  uTime: { value: 0 },
+  uPR: { value: Math.min(window.devicePixelRatio, MAX_PR) },
+  uReveal: { value: 0 },
+  uPulse: { value: 0 }
+};
+
+const guardianPoints = new THREE.Points(
+  guardianGeo,
+  new THREE.ShaderMaterial({
+    uniforms: guardianUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.NormalBlending,
+    vertexShader: /* glsl */ `
+      attribute vec3 aScatter;
+      attribute vec3 aColor;
+      attribute float aRole;
+      attribute float aPhase;
+
+      uniform float uTime;
+      uniform float uPR;
+      uniform float uReveal;
+      uniform float uPulse;
+
+      varying vec3 vColor;
+      varying float vAlpha;
+
+      vec3 rotY(vec3 p, float a) {
+        float s = sin(a), c = cos(a);
+        return vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
+      }
+
+      void main() {
+        float rev = clamp(uReveal, 0.0, 1.0);
+        float localRev = clamp((rev * 1.32 - fract(aPhase) * 0.32), 0.0, 1.0);
+        float ease = localRev * localRev * (3.0 - 2.0 * localRev);
+
+        vec3 p = mix(aScatter, position, ease);
+        float flight = sin(ease * 3.14159265);
+        p = rotY(p, -flight * (1.6 + fract(aPhase) * 1.0));
+        p.y += flight * sin(aPhase * 3.0) * 1.0;
+
+        // Warm gentle breathing + subtle protective sway on click interaction!
+        float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
+        p.x += sin(uTime * 1.1 + aPhase + p.y * 0.35) * 0.016 * ease;
+        p.y += cos(uTime * 0.95 + aPhase) * 0.018 * ease + pulseWave * 0.08 * ease;
+        p.z += pulseWave * 0.14 * ease;
+
+        vec3 dustGold = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.76, 0.82), fract(aPhase * 2.5));
+        vec3 col = mix(dustGold, aColor, smoothstep(0.24, 0.94, ease));
+
+        // Guardian's palm starlight & Maggie's golden star hairpin gleam warmly!
+        float starBoost = 0.0;
+        if (aRole > 0.5) {
+          float sparkle = 0.5 + 0.5 * sin(uTime * 5.2 + aPhase * 6.2831);
+          col = mix(col, vec3(1.0, 0.97, 0.82), 0.45 + sparkle * 0.35 + pulseWave * 0.55);
+          starBoost = 0.32 + pulseWave * 0.45;
+        } else {
+          col = mix(col, vec3(1.0, 0.92, 0.82), pulseWave * 0.14);
+        }
+
+        float tw = 0.92 + 0.08 * sin(uTime * 2.2 + aPhase * 6.2831);
+        vColor = col * tw;
+        vAlpha = smoothstep(0.0, 0.22, localRev) * (0.88 + 0.12 * ease);
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float pt = ((0.33 + flight * 0.20 + starBoost * 0.18) * 58.0 * uPR) / max(-mv.z, 1.0);
+        gl_PointSize = rev > 0.004 ? clamp(pt, 1.4, 7.6) : 0.0;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float m = 1.0 - smoothstep(0.12, 0.5, d);
+        gl_FragColor = vec4(vColor, m * vAlpha);
+      }
+    `
+  })
+);
+guardianGroup.add(guardianPoints);
+
+// Two whisper-soft orbiting protective starlight motes circling gently around Maggie & her Guardian!
+const guardianOrbitals = [
+  createAtomicOrbital(4.55, 1.45, 0.45, 0.2, 0.22, 0xffe4a8, 0.72),
+  createAtomicOrbital(4.35, 1.35, -0.38, -0.25, -0.30, 0xffd0dc, 0.68)
+];
+guardianOrbitals.forEach((o) => {
+  o.group.scale.setScalar(0.001);
+  guardianGroup.add(o.group);
+});
+
+// 3D Protective Golden Starlight Dome burst when Maggie clicks/interacts with her Guardian!
+const guardianShields = [];
+function spawnGuardianShield(origin, maxRadius = 5.4, count = 240) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const dirs = new Float32Array(count * 3);
+
+  const cGold = new THREE.Color('#ffe6a6');
+  const cBlush = new THREE.Color('#ffccd8');
+  const cPearl = new THREE.Color('#fffaf0');
+  const tmp = new THREE.Color();
+
+  for (let i = 0; i < count; i++) {
+    const i3 = i * 3;
+    const u = Math.random();
+    const v = Math.random();
+    const th = u * Math.PI * 2;
+    const ph = Math.acos(2 * v - 1);
+    // Elongated graceful vertical oval protective dome around the couple
+    dirs[i3]     = Math.sin(ph) * Math.cos(th) * 0.88;
+    dirs[i3 + 1] = Math.cos(ph) * 1.15;
+    dirs[i3 + 2] = Math.sin(ph) * Math.sin(th) * 0.72;
+    pos[i3] = origin.x; pos[i3 + 1] = origin.y; pos[i3 + 2] = origin.z;
+
+    const r = Math.random();
+    tmp.copy(r < 0.52 ? cGold : (r < 0.82 ? cBlush : cPearl));
+    col[i3] = tmp.r; col[i3 + 1] = tmp.g; col[i3 + 2] = tmp.b;
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+
+  const mat = new THREE.PointsMaterial({
+    size: 0.19,
+    map: softDotTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  guardianShields.push({ pts, geo, mat, origin: origin.clone(), dirs, maxRadius, age: 0, life: 1.45 });
+}
+
 // ==================== 12. OPENING SINGULARITY, PURE PARTICLE KNOCK RINGS & STARDUST BASE ====================
 const singularityStar = new THREE.Sprite(
   new THREE.SpriteMaterial({
@@ -2333,6 +2529,13 @@ kittyHitbox.userData = { action: 'kitty' };
 kittyGroup.add(kittyHitbox);
 interactiveHitboxes.push(kittyHitbox);
 
+// Click directly on 3D Maggie & Her Guardian to trigger protective golden dome, palm sparks & heartfelt whispers!
+const guardianHitbox = new THREE.Mesh(new THREE.BoxGeometry(7.2, 10.6, 3.6), hitboxMat);
+guardianHitbox.position.set(0, 0, 0);
+guardianHitbox.userData = { action: 'guardian' };
+guardianGroup.add(guardianHitbox);
+interactiveHitboxes.push(guardianHitbox);
+
 // ==================== 12. INTERACTION: SHELDON TRIPLE-KNOCK + VOICE & BAZINGA ====================
 const introCurtain = document.getElementById('intro-curtain');
 const btnBegin = document.getElementById('btn-begin');
@@ -2340,6 +2543,8 @@ const prologueCaption = document.getElementById('prologue-caption');
 const heroHeader = document.getElementById('hero-header');
 const miniDock = document.getElementById('mini-dock');
 const eventToast = document.getElementById('event-toast');
+const guardianToast = document.getElementById('guardian-toast');
+const btnGuardian = document.getElementById('btn-guardian');
 const btnMusic = document.getElementById('btn-music');
 const musicLabel = document.getElementById('music-label');
 const deviceHint = document.getElementById('device-hint');
@@ -2364,6 +2569,52 @@ function showEventToast(text, duration = 1200) {
   eventToast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => eventToast.classList.remove('show'), duration);
+}
+
+const GUARDIAN_WHISPERS = [
+  '“Always right beside you, Maggie. ✦”',
+  '“In every universe, I’ll protect you. ✦”',
+  '“Warm, safe, and forever yours. ✦”',
+  '“Tap us anytime — I’ve always got your back. ✦”',
+  '“My favorite star in the entire multiverse. ✦”',
+  '“Merry Christmas, my dearest Maggie. ✦”'
+];
+
+let guardianToastTimer = null;
+function showGuardianToast(text, duration = 2600) {
+  if (!guardianToast) return;
+  guardianToast.textContent = text;
+  guardianToast.classList.add('show');
+  clearTimeout(guardianToastTimer);
+  guardianToastTimer = setTimeout(() => guardianToast.classList.remove('show'), duration);
+}
+
+function interactMaggieGuardian() {
+  if (state.guardianTarget < 0.5) return;
+  state.guardianPulse = 1.0;
+  state.fishBoost = 0.65;
+  musicBox.playBazingaChime();
+  const centerWorld = new THREE.Vector3(0, 0.2, 0.2).applyMatrix4(guardianGroup.matrixWorld);
+  const palmWorld = new THREE.Vector3(-1.35, -0.45, 1.35).applyMatrix4(guardianGroup.matrixWorld);
+  spawnGuardianShield(centerWorld, layout.isPortrait ? 4.4 : 5.6, 240);
+  spawnHandKnockSparks(palmWorld, 52);
+  launchLeonidMeteor(true);
+  const line = GUARDIAN_WHISPERS[state.guardianMsgIdx % GUARDIAN_WHISPERS.length];
+  state.guardianMsgIdx++;
+  showGuardianToast(line, 2800);
+}
+
+function toggleMaggieGuardian() {
+  const turningOn = state.guardianTarget < 0.5;
+  state.guardianTarget = turningOn ? 1.0 : 0.0;
+  if (btnGuardian) btnGuardian.classList.toggle('active', turningOn);
+  if (turningOn) {
+    setTimeout(() => {
+      if (state.guardianTarget > 0.5) interactMaggieGuardian();
+    }, 520);
+  } else if (guardianToast) {
+    guardianToast.classList.remove('show');
+  }
 }
 
 // Delicate 3D radial stardust sparks bursting softly off Sheldon's knuckles on each knock (ZERO clunky yellow oval!)
@@ -2510,6 +2761,12 @@ function startBigBangGenesis() {
   state.sheldonReveal = 0;
   state.sheldonAutoHideAt = 0;
   sheldonUniforms.uReveal.value = 0;
+  state.guardianTarget = 0;
+  state.guardianReveal = 0;
+  state.guardianPulse = 0;
+  guardianUniforms.uReveal.value = 0;
+  if (btnGuardian) btnGuardian.classList.remove('active');
+  if (guardianToast) guardianToast.classList.remove('show');
 
   treeUniforms.uImplode.value = 0;
   treeUniforms.uBangExpand.value = 0;
@@ -2548,6 +2805,7 @@ btnBegin.addEventListener('click', () => {
 
 document.getElementById('btn-replay').addEventListener('click', startBigBangGenesis);
 document.getElementById('btn-knock').addEventListener('click', triggerSheldonKnock);
+if (btnGuardian) btnGuardian.addEventListener('click', toggleMaggieGuardian);
 document.getElementById('btn-bazinga').addEventListener('click', triggerBazinga);
 
 btnMusic.addEventListener('click', () => {
@@ -2569,7 +2827,9 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     return;
   }
   clickRaycaster.setFromCamera(clickNDC, camera);
-  const hits = clickRaycaster.intersectObjects(interactiveHitboxes, false);
+  const hits = clickRaycaster.intersectObjects(interactiveHitboxes, false).filter((h) =>
+    h.object.userData.action !== 'guardian' || state.guardianReveal > 0.4
+  );
   container.classList.toggle('pointer-hover', hits.length > 0);
 });
 
@@ -2583,11 +2843,15 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   clickNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   clickNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
   clickRaycaster.setFromCamera(clickNDC, camera);
-  const hits = clickRaycaster.intersectObjects(interactiveHitboxes, false);
+  const hits = clickRaycaster.intersectObjects(interactiveHitboxes, false).filter((h) =>
+    h.object.userData.action !== 'guardian' || state.guardianReveal > 0.4
+  );
   if (hits.length > 0) {
     const act = hits[0].object.userData.action;
     if (act === 'knock') {
       triggerSheldonKnock();
+    } else if (act === 'guardian') {
+      interactMaggieGuardian();
     } else if (act === 'bazinga') {
       triggerBazinga();
     } else if (act === 'kitty') {
@@ -2603,6 +2867,7 @@ window.addEventListener('keydown', (e) => {
   if (!state.started) return;
   if (e.key.toLowerCase() === 'r') startBigBangGenesis();
   if (e.key.toLowerCase() === 'k') triggerSheldonKnock();
+  if (e.key.toLowerCase() === 'g') toggleMaggieGuardian();
   if (e.key.toLowerCase() === 'b' || e.key === ' ') { e.preventDefault(); triggerBazinga(); }
   if (e.key.toLowerCase() === 'm') btnMusic.click();
 });
@@ -3010,6 +3275,66 @@ function animate() {
     eventToast.style.top = `${clampedY}px`;
   }
 
+  // Update 17,800-Particle 3D Maggie & Her Virtual Guardian (left-front beside tree, interactive!)
+  state.guardianReveal += (state.guardianTarget - state.guardianReveal) * Math.min(1, dt * 3.0);
+  state.guardianPulse = Math.max(0, state.guardianPulse - dt * 1.45);
+  guardianUniforms.uTime.value = t;
+  guardianUniforms.uReveal.value = state.guardianReveal;
+  guardianUniforms.uPulse.value = state.guardianPulse;
+
+  guardianGroup.position.set(layout.guardianX, layout.guardianY + Math.sin(t * 1.0 + 1.2) * 0.20, layout.guardianZ);
+  guardianGroup.scale.setScalar(layout.guardianScale);
+  guardianGroup.lookAt(camera.position.x * 0.55, layout.guardianY, camera.position.z);
+
+  const gOrbScale = Math.max(0.001, state.guardianReveal);
+  guardianOrbitals.forEach((orb, idx) => {
+    orb.group.scale.setScalar(gOrbScale);
+    orb.update(t * (1.15 + idx * 0.3) * (1.0 + state.guardianPulse * 1.4) + idx * 3.14);
+  });
+
+  if (guardianToast && state.guardianReveal > 0.2) {
+    const gAnchor = new THREE.Vector3(0, 5.9, 0.8).applyMatrix4(guardianGroup.matrixWorld);
+    gAnchor.project(camera);
+    if (gAnchor.z < 1.0) {
+      const gx = (gAnchor.x * 0.5 + 0.5) * window.innerWidth;
+      const gy = (-gAnchor.y * 0.5 + 0.5) * window.innerHeight;
+      const clampedGX = Math.max(130, Math.min(window.innerWidth * 0.48, gx));
+      const clampedGY = Math.max(106, Math.min(window.innerHeight - 150, gy));
+      guardianToast.style.left = `${clampedGX}px`;
+      guardianToast.style.top = `${clampedGY}px`;
+    }
+  }
+
+  // Update 3D Protective Golden Starlight Dome Bursts around Maggie & Her Guardian
+  for (let i = guardianShields.length - 1; i >= 0; i--) {
+    const sh = guardianShields[i];
+    sh.age += dt;
+    const p = sh.age / sh.life;
+    if (p >= 1) {
+      scene.remove(sh.pts);
+      sh.geo.dispose();
+      sh.mat.dispose();
+      guardianShields.splice(i, 1);
+      continue;
+    }
+    const ease = 1.0 - Math.pow(1.0 - p, 2.6);
+    const rad = 0.8 + ease * sh.maxRadius;
+    const arr = sh.geo.attributes.position.array;
+    const count = sh.dirs.length / 3;
+    const spin = p * 0.85;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+    for (let j = 0; j < count; j++) {
+      const j3 = j * 3;
+      const dx = sh.dirs[j3] * cs - sh.dirs[j3 + 2] * sn;
+      const dz = sh.dirs[j3] * sn + sh.dirs[j3 + 2] * cs;
+      arr[j3]     = sh.origin.x + dx * rad;
+      arr[j3 + 1] = sh.origin.y + sh.dirs[j3 + 1] * rad + p * 0.9;
+      arr[j3 + 2] = sh.origin.z + dz * rad;
+    }
+    sh.geo.attributes.position.needsUpdate = true;
+    sh.mat.opacity = Math.sin(Math.min(1, p * 4.0) * (Math.PI * 0.5)) * Math.pow(1.0 - p, 1.35) * 0.92;
+  }
+
   // Update Pure 3D Particle Knock Shockwave Rings
   for (let i = knockParticleRings.length - 1; i >= 0; i--) {
     const kr = knockParticleRings[i];
@@ -3199,12 +3524,14 @@ window.addEventListener('resize', () => {
   sapphireFish.uniforms.uPR.value = pr;
   sapphireFish.wakeUniforms.uPR.value = pr;
   sheldonUniforms.uPR.value = pr;
+  guardianUniforms.uPR.value = pr;
   giftUniforms.uPR.value = pr;
   kittyUniforms.uPR.value = pr;
   star3D.uniforms.uPR.value = pr;
   leoGlyph.uniforms.uPR.value = pr;
   crownOrbitals.forEach((o) => (o.uniforms.uPR.value = pr));
   wideOrbitals.forEach((o) => (o.uniforms.uPR.value = pr));
+  guardianOrbitals.forEach((o) => (o.uniforms.uPR.value = pr));
 });
 
 animate();
