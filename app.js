@@ -636,18 +636,19 @@ function randomBohrAtomPos(idx) {
   );
 }
 
-// Sculptural 3D Stardust Heart (for Maggie — warm champagne-gold & rose-quartz cosmic morph!)
+// Sculptural 3D Stardust Heart (for Maggie — crisp front-facing heart silhouette + sculpted 3D volume!)
 function randomHeart3DPos() {
   const t = Math.random() * Math.PI * 2;
-  const shell = Math.pow(Math.random(), 0.28);
+  const isRim = Math.random() < 0.36;
+  const shell = isRim ? (0.94 + Math.random() * 0.06) : Math.pow(Math.random(), 0.34);
   const hx = 16.0 * Math.pow(Math.sin(t), 3);
   const hy = 13.0 * Math.cos(t) - 5.0 * Math.cos(2 * t) - 2.0 * Math.cos(3 * t) - Math.cos(4 * t);
-  const edgeFade = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.88));
-  const hz = (Math.random() - 0.5) * 2.0 * 6.8 * edgeFade;
-  const scale = 0.62;
+  const edgeFade = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.92));
+  const hz = (Math.random() - 0.5) * 2.0 * 4.6 * edgeFade;
+  const scale = 0.64;
   return new THREE.Vector3(
     hx * shell * scale,
-    1.4 + hy * shell * scale,
+    1.5 + hy * shell * scale,
     hz * scale
   );
 }
@@ -751,13 +752,14 @@ pineGeo.setAttribute('aPhase', new THREE.BufferAttribute(pinePhase, 1));
 
 const treeUniforms = {
   uTime: { value: 0 },
-  uPR: { value: Math.min(window.devicePixelRatio, 2) },
+  uPR: { value: Math.min(window.devicePixelRatio, MAX_PR) },
   uImplode: { value: 0 },
   uBangExpand: { value: 0 },
   uNebulaSwirl: { value: 0 },
   uAtomMorph: { value: 0 },
   uHeartMorph: { value: 0 },
   uTreeGather: { value: 0 },
+  uFaceCamY: { value: 0 },
   uBazinga: { value: 99.0 }
 };
 
@@ -786,6 +788,7 @@ worldGroup.add(
         uniform float uAtomMorph;
         uniform float uHeartMorph;
         uniform float uTreeGather;
+        uniform float uFaceCamY;
         uniform float uBazinga;
 
         varying vec3 vColor;
@@ -831,17 +834,17 @@ worldGroup.add(
           galaxy = rotX(galaxy, 0.44);
           vec3 nebulaPos = mix(bangCloud, galaxy, sw);
 
-          // ACT 3: Iconic TBBT 3D Stardust Bohr Atom
+          // ACT 3: Iconic TBBT 3D Stardust Bohr Atom (facing straight toward the viewer!)
           float am = clamp(uAtomMorph, 0.0, 1.0);
           float amEase = am * am * (3.0 - 2.0 * am);
-          vec3 atomSpin = rotY(aAtomPos, uTime * 0.52);
+          vec3 atomSpin = rotY(aAtomPos, uFaceCamY + sin(uTime * 0.9) * 0.28);
           vec3 atomPos = mix(nebulaPos, atomSpin, amEase);
 
-          // ACT 4: Sculptural 3D Champagne & Rose-Gold Stardust Heart (beating gently for Maggie!)
+          // ACT 4: Sculptural 3D Champagne & Rose-Gold Stardust Heart (dead-center front-facing for Maggie!)
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
-          float beat = 1.0 + 0.048 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
-          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.4 + (aHeartPos.y - 1.4) * beat, aHeartPos.z * beat), uTime * 0.42);
+          float beat = 1.0 + 0.052 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
+          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
           // ACT 5: Heart Uncoiling Upward Tier-by-Tier into the 20-Tier Alpine Christmas Tree
@@ -977,6 +980,7 @@ worldGroup.add(
         uniform float uAtomMorph;
         uniform float uHeartMorph;
         uniform float uTreeGather;
+        uniform float uFaceCamY;
         uniform float uBazinga;
 
         varying vec3 vColor;
@@ -1018,13 +1022,13 @@ worldGroup.add(
 
           float am = clamp(uAtomMorph, 0.0, 1.0);
           float amEase = am * am * (3.0 - 2.0 * am);
-          vec3 atomSpin = rotY(aAtomPos, uTime * 0.56);
+          vec3 atomSpin = rotY(aAtomPos, uFaceCamY + sin(uTime * 0.9) * 0.28);
           vec3 atomPos = mix(nebulaPos, atomSpin, amEase);
 
           float hm = clamp(uHeartMorph, 0.0, 1.0);
           float hmEase = hm * hm * (3.0 - 2.0 * hm);
-          float beat = 1.0 + 0.048 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
-          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.4 + (aHeartPos.y - 1.4) * beat, aHeartPos.z * beat), uTime * 0.42);
+          float beat = 1.0 + 0.052 * pow(max(0.0, sin(uTime * 3.6)), 4.0);
+          vec3 heartSpin = rotY(vec3(aHeartPos.x * beat, 1.5 + (aHeartPos.y - 1.5) * beat, aHeartPos.z * beat), uFaceCamY + sin(uTime * 1.4) * 0.12);
           vec3 cosmicPos = mix(atomPos, heartSpin, hmEase);
 
           float localG = clamp((uTreeGather * 1.68 - aHeight * 0.68), 0.0, 1.0);
@@ -2733,6 +2737,7 @@ function animate() {
   // Graceful eternal rotation (livelier during Spiral Galaxy, Bohr Atom & Heart stages, calm & regal once formed)
   const rotSpeed = state.animActive ? (state.animTime > 3.6 && state.animTime < 13.5 ? 0.24 : 0.14) : 0.095;
   worldGroup.rotation.y += dt * rotSpeed;
+  treeUniforms.uFaceCamY.value = worldGroup.rotation.y - Math.atan2(camera.position.x, camera.position.z);
   baseDust.rotation.y = -t * 0.05;
 
   // Update 10 Pure-Particle Gift Boxes & 8,264-Particle Festive Hello Kitty under the tree!
