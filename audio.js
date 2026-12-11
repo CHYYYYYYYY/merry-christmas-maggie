@@ -134,7 +134,7 @@ export class MaggieMusicBox {
   }
 
   async prefetchThemeBytes() {
-    for (const url of ['./audio/tbbt_theme.mp3', './audio/tbbt_theme.m4a', './audio/tbbt_theme.wav']) {
+    for (const url of ['./audio/tbbt_theme.m4a', './audio/tbbt_theme.mp3', './audio/tbbt_theme.wav']) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
@@ -493,7 +493,7 @@ export class MaggieMusicBox {
       const now = this.ctx.currentTime;
       this.anthemGain.gain.cancelScheduledValues(now);
       this.anthemGain.gain.setValueAtTime(0.001, now);
-      this.anthemGain.gain.linearRampToValueAtTime(0.82, now + 0.35);
+      this.anthemGain.gain.linearRampToValueAtTime(0.56, now + 0.35);
 
       const src = this.ctx.createBufferSource();
       src.buffer = this.buffers.tbbtTheme;
@@ -681,7 +681,7 @@ export class MaggieMusicBox {
 
   start() {
     this.ensureContext();
-    this.stopAnthem(1.2);
+    this.stopAnthem(1.8);
     if (!this.isPlaying) {
       this.isPlaying = true;
       this.stepIndex = 0;
