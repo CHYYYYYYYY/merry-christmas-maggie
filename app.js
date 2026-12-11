@@ -108,9 +108,8 @@ const state = {
   kittyRipplePlayed: false,
   crownFlashPlayed: false,
   echoPulsePlayed: false,
-  showcaseShot1: false,
-  showcaseShot2: false,
-  showcaseShot3: false,
+  showcaseCamCurve: null,
+  showcaseTargetCurve: null,
   hudShown: false,
   userInteracted: false,
   bazingaPulse: 99.0,
@@ -2406,9 +2405,8 @@ function startBigBangGenesis() {
   state.kittyRipplePlayed = false;
   state.crownFlashPlayed = false;
   state.echoPulsePlayed = false;
-  state.showcaseShot1 = false;
-  state.showcaseShot2 = false;
-  state.showcaseShot3 = false;
+  state.showcaseCamCurve = null;
+  state.showcaseTargetCurve = null;
   state.hudShown = false;
   state.userInteracted = false;
   state.sheldonTarget = 0;
@@ -2700,7 +2698,7 @@ function animate() {
         setTimeout(() => launchLeonidMeteor(false), 2400);
       }
 
-      if (g >= 24.15 && !state.echoPulsePlayed) {
+      if (g >= 24.4 && !state.echoPulsePlayed) {
         state.echoPulsePlayed = true;
         state.bazingaPulse = 0.0;
         spawnKnockRipple(new THREE.Vector3(0, TREE_BASE_Y - 0.25, 0), 17.5, 560, false);
@@ -2708,23 +2706,23 @@ function animate() {
         setTimeout(() => launchLeonidMeteor(false), 380);
       }
 
-      // ACT 8: Grand Panorama Reveal after 3-Angle Fast-Spin Showcase (27.6s - 29.0s)
-      if (g >= 27.6 && !state.hudShown) {
+      // ACT 8: Grand Panorama Reveal after One-Take Silky Fly-Around Showcase (28.2s - 29.8s)
+      if (g >= 28.2 && !state.hudShown) {
         state.hudShown = true;
         heroHeader.classList.remove('hud-hidden');
         miniDock.classList.remove('hud-hidden');
       }
-      if (g >= 29.0) {
+      if (g >= 29.8) {
         state.animActive = false;
       }
     }
 
-    // Temporarily widen polar angle during showcase so dramatic low-angle upward shot is never clamped
+    // Temporarily widen polar angle during showcase so low upward swoop is never clamped
     controls.maxPolarAngle = Math.PI * 0.66;
 
     if (!state.userInteracted) {
-      if (g < 22.0) {
-        const camP = THREE.MathUtils.clamp((g - 2.6) / 18.8, 0, 1);
+      if (g < 21.6) {
+        const camP = THREE.MathUtils.clamp((g - 2.6) / 18.6, 0, 1);
         const camEase = camP < 0.5 ? 2 * camP * camP : 1 - Math.pow(-2 * camP + 2, 2) / 2;
         const arcAngle = Math.sin(camEase * Math.PI) * (layout.isPortrait ? 0.38 : 0.62);
         const dist = THREE.MathUtils.lerp(layout.startZ, layout.heroZ, Math.pow(camEase, 0.76));
@@ -2735,66 +2733,44 @@ function animate() {
         );
         camera.position.lerp(desiredCam, Math.min(1, dt * 1.8));
         controls.target.lerp(new THREE.Vector3(0, THREE.MathUtils.lerp(0.0, layout.targetY, camEase), 0), Math.min(1, dt * 2.0));
-      } else if (g < 24.0) {
-        // SHOWCASE SHOT 1 (22.0s - 24.0s): Dramatic Low-Angle Hero Upward Glide!
-        const p1 = (g - 22.0) / 2.0;
-        const e1 = p1 * p1 * (3.0 - 2.0 * p1);
-        const d1 = layout.heroZ * (layout.isPortrait ? 0.78 : 0.68);
-        const az1 = THREE.MathUtils.lerp(0.62, -0.18, e1);
-        const lowPos = new THREE.Vector3(
-          Math.sin(az1) * d1,
-          THREE.MathUtils.lerp(-4.8, -1.6, e1),
-          Math.cos(az1) * d1
-        );
-        const lowTarget = new THREE.Vector3(0, THREE.MathUtils.lerp(3.6, 2.2, e1), 0);
-        if (!state.showcaseShot1) {
-          state.showcaseShot1 = true;
-          camera.position.copy(lowPos);
-          controls.target.copy(lowTarget);
-        } else {
-          camera.position.lerp(lowPos, Math.min(1, dt * 6.5));
-          controls.target.lerp(lowTarget, Math.min(1, dt * 6.5));
-        }
-      } else if (g < 26.0) {
-        // SHOWCASE SHOT 2 (24.0s - 26.0s): High Bird's-Eye Overhead Crown & Spiral Swoop!
-        const p2 = (g - 24.0) / 2.0;
-        const e2 = p2 * p2 * (3.0 - 2.0 * p2);
-        const d2 = layout.heroZ * (layout.isPortrait ? 0.86 : 0.78);
-        const az2 = THREE.MathUtils.lerp(-0.78, 0.28, e2);
-        const highPos = new THREE.Vector3(
-          Math.sin(az2) * d2 * 0.82,
-          THREE.MathUtils.lerp(24.0, 17.5, e2),
-          Math.cos(az2) * d2 * 0.82
-        );
-        const highTarget = new THREE.Vector3(0, THREE.MathUtils.lerp(-1.8, -0.4, e2), 0);
-        if (!state.showcaseShot2) {
-          state.showcaseShot2 = true;
-          camera.position.copy(highPos);
-          controls.target.copy(highTarget);
-        } else {
-          camera.position.lerp(highPos, Math.min(1, dt * 6.5));
-          controls.target.lerp(highTarget, Math.min(1, dt * 6.5));
-        }
       } else {
-        // SHOWCASE SHOT 3 (26.0s - 29.0s): Sweeping Grand Pull-Back into Exact Centered Hero Panorama!
-        const p3 = THREE.MathUtils.clamp((g - 26.0) / 2.6, 0, 1);
-        const e3 = 1.0 - Math.pow(1.0 - p3, 3.0);
-        const az3 = THREE.MathUtils.lerp(0.62, 0.0, e3);
-        const d3 = THREE.MathUtils.lerp(layout.heroZ * 0.88, layout.heroZ, e3);
-        const widePos = new THREE.Vector3(
-          Math.sin(az3) * d3,
-          THREE.MathUtils.lerp(5.2, layout.heroY, e3),
-          Math.cos(az3) * d3
-        );
-        const wideTarget = new THREE.Vector3(0, THREE.MathUtils.lerp(1.0, layout.targetY, e3), 0);
-        if (!state.showcaseShot3) {
-          state.showcaseShot3 = true;
-          camera.position.copy(widePos);
-          controls.target.copy(wideTarget);
-        } else {
-          camera.position.lerp(widePos, Math.min(1, dt * 5.2));
-          controls.target.lerp(wideTarget, Math.min(1, dt * 5.2));
+        // ONE-TAKE SILKY DRONE FLY-AROUND (21.6s - 29.4s): Zero hard cuts! One continuous Catmull-Rom 3D spline!
+        if (!state.showcaseCamCurve) {
+          const d = layout.heroZ;
+          const m = layout.isPortrait ? 1.08 : 1.0;
+          state.showcaseCamCurve = new THREE.CatmullRomCurve3(
+            [
+              camera.position.clone(),                                         // Exact current pos (zero jump!)
+              new THREE.Vector3( d * 0.56 * m, -3.4,  d * 0.56 * m),           // Swoop smoothly low & close right-front
+              new THREE.Vector3(-d * 0.70 * m,  5.6,  d * 0.42 * m),           // Sweep around left flank ascending
+              new THREE.Vector3(-d * 0.42 * m, 20.8,  d * 0.64 * m),           // Soar smoothly to high bird's-eye crown view
+              new THREE.Vector3( d * 0.44 * m,  7.6,  d * 0.90 * m),           // Descend gracefully along wide right arc
+              new THREE.Vector3( 0, layout.heroY, layout.heroZ)                // Settle dead-center into hero panorama!
+            ],
+            false,
+            'centripetal'
+          );
+          state.showcaseTargetCurve = new THREE.CatmullRomCurve3(
+            [
+              controls.target.clone(),
+              new THREE.Vector3(0,  3.1, 0),
+              new THREE.Vector3(0,  1.2, 0),
+              new THREE.Vector3(0, -1.0, 0),
+              new THREE.Vector3(0,  1.1, 0),
+              new THREE.Vector3(0, layout.targetY, 0)
+            ],
+            false,
+            'centripetal'
+          );
         }
+
+        const p = THREE.MathUtils.clamp((g - 21.6) / 7.8, 0, 1);
+        // Quintic smootherstep (C2 continuous: zero jerk at entry & landing!)
+        const u = p * p * p * (p * (p * 6.0 - 15.0) + 10.0);
+        const desiredCam = state.showcaseCamCurve.getPoint(u);
+        const desiredTarget = state.showcaseTargetCurve.getPoint(u);
+        camera.position.lerp(desiredCam, Math.min(1, dt * 4.2));
+        controls.target.lerp(desiredTarget, Math.min(1, dt * 4.5));
       }
     }
   } else if (!state.started) {
@@ -2809,14 +2785,14 @@ function animate() {
 
   auraUniforms.uReveal.value = auraReveal;
 
-  // Dynamic Rotation: lively cosmic stages -> exhilarating 360° FAST SPIN showcase (21.6s-27.8s) -> regal calm eternal spin!
+  // Silky Dynamic Rotation: smooth bell-curve fast spin (21.6s-29.0s) synced to the one-take fly-around!
   let rotSpeed = 0.095;
   if (state.animActive) {
     const g = state.animTime;
-    if (g >= 21.6 && g < 28.4) {
-      const spinUp = THREE.MathUtils.smoothstep(g, 21.6, 22.4);
-      const spinDown = 1.0 - THREE.MathUtils.smoothstep(g, 26.0, 28.4);
-      rotSpeed = 0.095 + 1.38 * spinUp * spinDown;
+    if (g >= 21.6 && g < 29.2) {
+      const sp = (g - 21.6) / 7.6;
+      const bell = Math.pow(Math.sin(sp * Math.PI), 1.45);
+      rotSpeed = 0.095 + 1.18 * bell;
     } else if (g > 3.6 && g < 13.5) {
       rotSpeed = 0.24;
     } else {
