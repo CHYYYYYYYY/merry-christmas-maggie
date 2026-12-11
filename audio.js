@@ -11,6 +11,7 @@ export class MaggieMusicBox {
     this.noiseBuffer = null;
     this.driveCurve = null;
     this.isPlaying = false;
+    this.anthemSource = null;
     this.anthemPlaying = false;
     this.anthemTimers = [];
     this.timer = null;
@@ -20,8 +21,11 @@ export class MaggieMusicBox {
       knock: null,
       sheldonMaggie: null,
       sheldonMerryChristmas: null,
-      sheldonBazinga: null
+      sheldonBazinga: null,
+      tbbtTheme: null
     };
+    this.rawThemeBytes = null;
+    this.rawThemePromise = this.prefetchThemeBytes();
     this.assetsLoaded = false;
 
     const N = {
@@ -127,6 +131,18 @@ export class MaggieMusicBox {
       this.assetsLoaded = true;
       this.preloadAudioAssets();
     }
+  }
+
+  async prefetchThemeBytes() {
+    for (const url of ['./audio/tbbt_theme.mp3', './audio/tbbt_theme.m4a', './audio/tbbt_theme.wav']) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        this.rawThemeBytes = await res.arrayBuffer();
+        return this.rawThemeBytes;
+      } catch (_) {}
+    }
+    return null;
   }
 
   async tryLoadBuffer(urls) {
@@ -442,19 +458,54 @@ export class MaggieMusicBox {
       this.anthemGain.gain.cancelScheduledValues(now);
       this.anthemGain.gain.setTargetAtTime(0.0001, now, Math.max(0.05, fadeSec * 0.35));
     }
+    if (this.anthemSource) {
+      const oldSrc = this.anthemSource;
+      this.anthemSource = null;
+      setTimeout(() => {
+        try { oldSrc.stop(); } catch (_) {}
+      }, Math.max(80, fadeSec * 1000));
+    }
   }
 
-  // Upbeat, driving 168 BPM pop-rock tribute to The Big Bang Theory ("History of Everything") in A Major!
-  // Synced to the genesis acts: 0-3s Singularity Drumroll -> 3.0s BIG BANG DROP -> 21.2s Climax Chorus -> 28.2s Handover!
-  startBigBangAnthem() {
+  // Plays user-provided ./audio/tbbt_theme.(mp3|m4a|wav) if present; otherwise falls back to our 168 BPM TBBT rock tribute!
+  async startBigBangAnthem() {
     this.ensureContext();
     this.stopMusicBoxOnly();
     this.stopAnthem(0.08);
 
+    this.anthemPlaying = true;
+
+    // Try user's local TBBT theme track first (prefetched on page load for instant start!)
+    if (!this.buffers.tbbtTheme) {
+      if (!this.rawThemeBytes && this.rawThemePromise) {
+        await this.rawThemePromise;
+      }
+      if (this.rawThemeBytes) {
+        try {
+          this.buffers.tbbtTheme = await this.ctx.decodeAudioData(this.rawThemeBytes.slice(0));
+        } catch (_) {}
+      }
+    }
+
+    if (!this.anthemPlaying) return;
+
+    if (this.buffers.tbbtTheme) {
+      const now = this.ctx.currentTime;
+      this.anthemGain.gain.cancelScheduledValues(now);
+      this.anthemGain.gain.setValueAtTime(0.001, now);
+      this.anthemGain.gain.linearRampToValueAtTime(0.82, now + 0.35);
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.tbbtTheme;
+      src.connect(this.anthemGain);
+      src.start(now, 0);
+      this.anthemSource = src;
+      return;
+    }
+
     const now = this.ctx.currentTime;
     this.anthemGain.gain.cancelScheduledValues(now);
     this.anthemGain.gain.setValueAtTime(0.44, now);
-    this.anthemPlaying = true;
 
     // Frequencies in A Major (classic TBBT TV intro key!)
     const F = {
