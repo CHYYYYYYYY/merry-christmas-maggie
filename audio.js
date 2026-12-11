@@ -12,6 +12,7 @@ export class MaggieMusicBox {
     this.driveCurve = null;
     this.isPlaying = false;
     this.anthemSource = null;
+    this.anthemAudioEl = null;
     this.anthemPlaying = false;
     this.anthemTimers = [];
     this.timer = null;
@@ -134,7 +135,7 @@ export class MaggieMusicBox {
   }
 
   async prefetchThemeBytes() {
-    for (const url of ['./audio/tbbt_theme.m4a', './audio/tbbt_theme.mp3', './audio/tbbt_theme.wav']) {
+    for (const url of ['./audio/tbbt_theme.m4a?v=20261211b', './audio/tbbt_theme.mp3', './audio/tbbt_theme.wav']) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
@@ -465,15 +466,26 @@ export class MaggieMusicBox {
         try { oldSrc.stop(); } catch (_) {}
       }, Math.max(80, fadeSec * 1000));
     }
+    if (this.anthemAudioEl) {
+      const el = this.anthemAudioEl;
+      this.anthemAudioEl = null;
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch (_) {}
+    }
   }
 
-  // Plays user-provided ./audio/tbbt_theme.(mp3|m4a|wav) if present; otherwise falls back to our 168 BPM TBBT rock tribute!
+  // Plays user-provided ./audio/tbbt_theme.(m4a|mp3|wav) if present; otherwise falls back to our 168 BPM TBBT rock tribute!
   async startBigBangAnthem() {
     this.ensureContext();
     this.stopMusicBoxOnly();
     this.stopAnthem(0.08);
 
     this.anthemPlaying = true;
+    if (this.ctx && this.ctx.state === 'suspended') {
+      try { await this.ctx.resume(); } catch (_) {}
+    }
 
     // Try user's local TBBT theme track first (prefetched on page load for instant start!)
     if (!this.buffers.tbbtTheme) {
@@ -493,7 +505,7 @@ export class MaggieMusicBox {
       const now = this.ctx.currentTime;
       this.anthemGain.gain.cancelScheduledValues(now);
       this.anthemGain.gain.setValueAtTime(0.001, now);
-      this.anthemGain.gain.linearRampToValueAtTime(0.56, now + 0.35);
+      this.anthemGain.gain.linearRampToValueAtTime(0.62, now + 0.30);
 
       const src = this.ctx.createBufferSource();
       src.buffer = this.buffers.tbbtTheme;
@@ -501,6 +513,17 @@ export class MaggieMusicBox {
       src.start(now, 0);
       this.anthemSource = src;
       return;
+    }
+
+    // Bulletproof fallback: HTMLAudioElement if decodeAudioData wasn't supported for M4A
+    if (this.rawThemeBytes) {
+      try {
+        const el = new Audio('./audio/tbbt_theme.m4a?v=20261211b');
+        el.volume = 0.62;
+        this.anthemAudioEl = el;
+        await el.play();
+        return;
+      } catch (_) {}
     }
 
     const now = this.ctx.currentTime;

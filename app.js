@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { MaggieMusicBox } from './audio.js';
+import { MaggieMusicBox } from './audio.js?v=20261211b';
 import { SHELDON_PARTICLES } from './sheldon_particles.js';
 import { HELLO_KITTY_PARTICLES } from './hello_kitty_particles.js';
 
