@@ -2033,18 +2033,16 @@ const guardianPoints = new THREE.Points(
           col = mix(col, vec3(1.0, 0.94, 0.84), pulseWave * 0.14 + uHover * 0.06);
         }
 
-        float tw = 0.95 + 0.05 * sin(uTime * 2.2 + aPhase * 6.2831);
-        vColor = col * (0.76 * tw);
-        // Bright stardust during entry, exit & Photo->3D morph wave; ultra-soft shimmer once HD mesh settles!
-        float activeBurst = max(flight, morphArc);
-        float settleFade = mix(0.05, 0.92, smoothstep(0.02, 0.34, activeBurst));
-        if (aRole > 0.5 && mEase > 0.5) settleFade = max(settleFade, 0.38);
-        vAlpha = smoothstep(0.0, 0.22, localRev) * settleFade * (0.90 + 0.08 * revEase);
+        float tw = 0.92 + 0.08 * sin(uTime * 2.2 + aPhase * 6.2831);
+        vColor = col * (0.78 * tw);
+        vAlpha = smoothstep(0.0, 0.22, localRev) * (0.88 + 0.12 * revEase);
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        float pt = ((0.55 + activeBurst * 0.35 + starBoost * 0.25) * 66.0 * uPR) / max(-mv.z, 1.0);
-        gl_PointSize = (rev > 0.004 && vAlpha > 0.01) ? clamp(pt, 1.4, 7.2) : 0.0;
+        // Pure-particle stardust crystal clarity: 36,000 crisp individual beads (matching Sheldon & Hello Kitty!)
+        float activeBurst = max(flight, morphArc);
+        float pt = ((0.44 + activeBurst * 0.22 + starBoost * 0.20) * 64.0 * uPR) / max(-mv.z, 1.0);
+        gl_PointSize = rev > 0.004 ? clamp(pt, 1.8, 5.6) : 0.0;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -2053,6 +2051,7 @@ const guardianPoints = new THREE.Points(
       void main() {
         float d = length(gl_PointCoord - 0.5);
         if (d > 0.5) discard;
+        // Crisp individual luminous stardust bead (100% pure particle feel!)
         float m = 1.0 - smoothstep(0.14, 0.5, d);
         gl_FragColor = vec4(vColor, m * vAlpha);
       }
@@ -2060,163 +2059,6 @@ const guardianPoints = new THREE.Points(
   })
 );
 guardianGroup.add(guardianPoints);
-
-// ==================== 11C. HD DUAL-LAYER MESHES (RAZOR-SHARP PHOTO -> 3D SCULPTED RELIEF MAGGIE!) ====================
-const texLoader = new THREE.TextureLoader();
-const maggiePhotoTex = texLoader.load('./maggie_photo_hd.jpg?v=20261211j');
-maggiePhotoTex.colorSpace = THREE.SRGBColorSpace;
-const maggie3DTex = texLoader.load('./maggie_3d_hd.png?v=20261211j');
-maggie3DTex.colorSpace = THREE.SRGBColorSpace;
-const maggieDepthTex = texLoader.load('./maggie_depth.png?v=20261211j');
-
-// Layer 1: Razor-Sharp HD Real Photo Card with Champagne-Gold Rounded Frame & Rising Stardust Dissolve Wave!
-const maggiePhotoMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(7.38, 8.4, 1, 1),
-  new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: maggiePhotoTex },
-      uReveal: guardianUniforms.uReveal,
-      uMorph: guardianUniforms.uMorph,
-      uTime: guardianUniforms.uTime
-    },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap;
-      uniform float uReveal;
-      uniform float uMorph;
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        float rev = smoothstep(0.58, 0.98, uReveal);
-        if (rev <= 0.002) discard;
-
-        // Crisp rounded-rectangle card mask with delicate glowing champagne-gold border
-        vec2 p = abs(vUv * 2.0 - 1.0);
-        vec2 c = max(vec2(0.0), p - vec2(0.80, 0.84)) / vec2(0.20, 0.16);
-        float cornerD = length(c);
-        if (cornerD > 1.0) discard;
-        float edgeMask = 1.0 - smoothstep(0.92, 1.0, cornerD);
-        float borderLine = smoothstep(0.84, 0.94, cornerD) + smoothstep(0.972, 0.992, p.x) + smoothstep(0.976, 0.994, p.y);
-        borderLine = clamp(borderLine, 0.0, 1.0);
-
-        // Rising golden morph dissolve wave (uMorph 0 -> 1 dissolves photo upward into 36K golden stardust!)
-        float waveY = uMorph * 1.38 - 0.16;
-        float keepPhoto = smoothstep(waveY - 0.10, waveY + 0.08, vUv.y);
-        float burnEdge = exp(-pow((vUv.y - waveY) * 14.0, 2.0)) * step(0.005, uMorph) * (1.0 - smoothstep(0.92, 1.0, uMorph));
-        if (keepPhoto <= 0.002 && burnEdge <= 0.01) discard;
-
-        vec3 texCol = texture2D(uMap, vUv).rgb * 0.62;
-        vec3 goldFrame = vec3(0.76, 0.62, 0.38) * (0.92 + 0.08 * sin(uTime * 2.5 + vUv.x * 6.0));
-        vec3 col = mix(texCol, goldFrame, borderLine * 0.78);
-        col += vec3(0.95, 0.78, 0.46) * burnEdge * 1.15;
-
-        float alpha = rev * edgeMask * clamp(keepPhoto + burnEdge * 0.85, 0.0, 1.0);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `
-  })
-);
-guardianGroup.add(maggiePhotoMesh);
-
-// Layer 2: Razor-Sharp HD Solo 3D Sculpted Relief Miniature Maggie (true depth-displaced 3D mesh!)
-const maggie3DMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(4.0, 10.6, 80, 128),
-  new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: maggie3DTex },
-      uDepthMap: { value: maggieDepthTex },
-      uReveal: guardianUniforms.uReveal,
-      uMorph: guardianUniforms.uMorph,
-      uTime: guardianUniforms.uTime,
-      uPulse: guardianUniforms.uPulse,
-      uTwirl: guardianUniforms.uTwirl,
-      uHover: guardianUniforms.uHover,
-      uLookX: guardianUniforms.uLookX
-    },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      uniform sampler2D uDepthMap;
-      uniform float uTime;
-      uniform float uMorph;
-      uniform float uPulse;
-      uniform float uTwirl;
-      uniform float uLookX;
-      varying vec2 vUv;
-      varying float vDepth;
-
-      vec3 rotY(vec3 p, float a) {
-        float s = sin(a), c = cos(a);
-        return vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
-      }
-
-      void main() {
-        vUv = uv;
-        float depth = texture2D(uDepthMap, uv).r;
-        vDepth = depth;
-        vec3 p = position;
-        // True sculptural 3D relief displacement (head, cheeks, hair waves, sweater & star bulge in 3D!)
-        p.z += (depth - 0.35) * 1.45;
-
-        // Interactive 3D gaze follow + joyful 360° celebratory jump-twirl!
-        float mFull = smoothstep(0.35, 1.0, uMorph);
-        float twirlP = clamp(uTwirl, 0.0, 1.0);
-        float twirlEase = twirlP * twirlP * (3.0 - 2.0 * twirlP);
-        float jumpY = sin(twirlP * 3.14159265) * 1.15;
-        float gazeYaw = (sin(uTime * 0.95) * 0.16 + uLookX * 0.34) * mFull;
-        p = rotY(p, gazeYaw + twirlEase * 6.2831853);
-        p.y += jumpY * mFull + sin(uTime * 1.4) * 0.03;
-
-        float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
-        p.y += pulseWave * 0.14;
-        p.z += pulseWave * 0.16;
-
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap;
-      uniform float uReveal;
-      uniform float uMorph;
-      uniform float uTime;
-      uniform float uPulse;
-      uniform float uHover;
-      varying vec2 vUv;
-      varying float vDepth;
-      void main() {
-        float rev = smoothstep(0.55, 0.96, uReveal);
-        if (rev <= 0.002 || uMorph <= 0.01) discard;
-
-        vec4 tex = texture2D(uMap, vUv);
-        if (tex.a <= 0.03) discard;
-
-        // Materialize cleanly upward right behind the rising golden morph stardust wave!
-        float waveY = uMorph * 1.38 - 0.24;
-        float showFig = 1.0 - smoothstep(waveY - 0.08, waveY + 0.10, vUv.y);
-        float rimGlow = exp(-pow((vUv.y - waveY) * 14.0, 2.0)) * (1.0 - smoothstep(0.92, 1.0, uMorph));
-        if (showFig <= 0.002) discard;
-
-        float pulseWave = sin(clamp(uPulse, 0.0, 1.0) * 3.14159265);
-        // Balanced warm studio exposure below Bloom glare threshold (zero over-bright washout!)
-        vec3 col = tex.rgb * (0.62 + uHover * 0.05 + pulseWave * 0.09);
-        col += vec3(0.95, 0.80, 0.50) * (rimGlow * 1.05 + (1.0 - vDepth) * 0.05 * (uHover + pulseWave));
-
-        gl_FragColor = vec4(col, tex.a * rev * showFig);
-      }
-    `
-  })
-);
-guardianGroup.add(maggie3DMesh);
 
 // Async binary loader for 36,000 HD paired Photo -> 3D Figurine particles (562KB, instant decode!)
 (async function loadMaggieMorphBinary() {
